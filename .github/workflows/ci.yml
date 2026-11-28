@@ -50,7 +50,7 @@ jobs:
 
       # For `just check`'s actions-lock-check.
       - name: Install gh-actions-lock
-        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.5.4
+        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.5.5
 
       # Every check `just check` runs, so CI and `just check` can't drift apart.
       # GH_TOKEN is the job's read-only token, which is all gh actions-lock
@@ -810,7 +810,7 @@ jobs:
       # meant to change: one commit on the PR head, touching only pyproject.toml
       # and uv.lock.
       - name: Push the fix
-        uses: sjktools/repoutils/.github/actions/push-bundle@v0.5.4
+        uses: sjktools/repoutils/.github/actions/push-bundle@v0.5.5
         with:
           token: ${{ secrets.DEPENDABOT_FIX_TOKEN }}
           artifact: dependabot-fix
