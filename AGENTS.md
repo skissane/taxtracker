@@ -561,7 +561,10 @@ Every boot runs `migrate` against the only copy of the data, so run a cloud back
 
 ## Exolot
 
-CI's `exolot` job runs [exolot](https://github.com/skissane/exolot) (SonarQube for IDE's analysers, no account needed; a dev dependency) on this repo's code: `just exolot --exit-zero --diff-base origin/<base branch>` on PRs, which you can run yourself, adding `--changed-only` to see just the findings on lines you changed (it downloads the language server, about 250 MB, on first run, so `just ci` leaves it out).
+CI's `exolot` job runs [exolot](https://github.com/skissane/exolot) (SonarQube for IDE's analysers, no account needed; a dev dependency) on this repo's code with exolot's `analyze` action (`skissane/exolot/.github/actions/analyze@v<version>`), as `exolot --exit-zero --diff-base origin/<base branch>` on PRs.
+The action runs exolot from its own commit with the runner's `python3`, installing nothing (not even the project), and caches the language server.
+`just check-pins` checks that `actions.lock` locks it at the commit `uv.lock`'s exolot was built from, as for repoutils' actions, so its `@v<version>` and `uv.lock`'s exolot move together, and `.github/dependabot.yml` tells Dependabot to ignore exolot in both ecosystems.
+You can run the same analysis yourself with `just exolot --exit-zero`, adding `--diff-base origin/master --changed-only` to see just the findings on lines you changed (it downloads the language server, about 250 MB, on first run, so `just ci` leaves it out).
 It shows the findings as annotations on the PR's diff (`--annotations`), lists them in its job summary and, on PRs from this repository other than Dependabot's, posts them as a PR comment (made with `--format github-comment`, which starts it with the policy in `pyproject.toml`'s `[tool.exolot]` `preamble`, and posted by the `post-exolot` job with `repoutils post-comment --hide-previous`), with the ones on lines the PR changes first.
 Each run posts a new comment and hides the previous run's as outdated (found by a hidden `<!-- lifetracker-exolot-findings -->` marker and by being authored by the token's user), unlike the patch coverage and screenshot comments, which are edited in place.
 Like them it posts nothing unless `--commit` is still the PR's head, with `GITHUB_TOKEN` (`pull-requests: write`), installing nothing but repoutils.
