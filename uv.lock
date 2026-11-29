@@ -372,11 +372,11 @@ wheels = [
 
 [[package]]
 name = "exolot"
-version = "0.5.0"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4a/3e/a67865f6f0a56737fc9d4c82b23b473ec2fcca108efad69b76641a78fbed/exolot-0.5.0.tar.gz", hash = "sha256:629bb8aac79192fadcfb65d1ad6a5bbf199907a8cd1e271c8e5012664de26382", size = 206820, upload-time = "2026-11-07T22:18:18.419Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/02/ab/fa974ff187e5e51712f374de243b2dfd0e1076c52cdfe93ceea7adba27a5/exolot-0.7.0.tar.gz", hash = "sha256:b8f1573e4ae31d895d3f021b0c29c4a0cdb349d5dcaee99bde74c76a574424f2", size = 197331, upload-time = "2026-11-29T06:48:41.833Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/24/7edbcd9485d8929f708fcaa85cc552087c78e5e49982374b916eb5b2bee8/exolot-0.5.0-py3-none-any.whl", hash = "sha256:39a2fc02f0b1f02b344c19b80f1d1156dade02bd725b45ec9acfa69d0e5ba392", size = 58541, upload-time = "2026-11-07T22:18:17.143Z" },
+    { url = "https://files.pythonhosted.org/packages/70/ea/0204367e89ea71305a310be4755dcdce7cd10edb8f577fe99c4f34c3a441/exolot-0.7.0-py3-none-any.whl", hash = "sha256:310c293eff2c3c2e46742d1fb204c88aa013cd3012c12bdf3a1c704260ea851b", size = 62879, upload-time = "2026-11-29T06:48:40.526Z" },
 ]
 
 [[package]]
@@ -611,7 +611,7 @@ dev = [
     { name = "diff-cover", specifier = ">=11.0.4" },
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.1.2" },
     { name = "djlint", specifier = ">=1.54.0" },
-    { name = "exolot", specifier = ">=0.5.0" },
+    { name = "exolot", specifier = ">=0.7.0" },
     { name = "jactionlint", specifier = ">=2.6.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
