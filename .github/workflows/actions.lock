@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/autofix-comment.yml':
         - 'actions/checkout@v7.0.1'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
     '.github/workflows/ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -14,29 +14,29 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.0'
         - 'docker/login-action@v4.8.0'
         - 'extractions/setup-just@v4.0.0'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
         - 'superfly/flyctl-actions@1.6'
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'anthropics/claude-code-action@v1.0.286'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
     '.github/workflows/claude.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'anthropics/claude-code-action@v1.0.286'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
     '.github/workflows/fix-push.yml':
         - 'actions/checkout@v7.0.1'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
     '.github/workflows/fix.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.0'
         - 'extractions/setup-just@v4.0.0'
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
     '.github/workflows/inspect-secrets.yml':
-        - 'sjktools/repoutils@v0.5.5'
+        - 'sjktools/repoutils@v0.5.6'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
@@ -92,9 +92,9 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'sjktools/repoutils@v0.5.5':
-        ref: 'v0.5.5'
-        commit: 'sha1-472c5f3ec8ae3aa36d2fa8425a4331360bd1065c'
+    'sjktools/repoutils@v0.5.6':
+        ref: 'v0.5.6'
+        commit: 'sha1-3948f9d19fe010be4641c9fa760a50ed0115cb63'
         owner_id: 354208802
         repo_id: 1452432712
         uses:
