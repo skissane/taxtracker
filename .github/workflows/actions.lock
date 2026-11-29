@@ -108,6 +108,7 @@ dependencies:
         repo_id: 1436914547
         uses:
             - 'actions/cache@v6.1.0'
+            - 'actions/upload-artifact@v7.0.2'
     'superfly/flyctl-actions@1.6':
         ref: '1.6'
         commit: 'sha1-ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1'
