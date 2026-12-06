@@ -313,6 +313,10 @@ lint-workflows:
 check-pins:
     uv run repoutils check-pins
 
+# Update outdated action version references in Markdown files to match uv.lock
+pins-fix:
+    uv run repoutils check-pins --fix
+
 # Check that every actions/checkout step sets persist-credentials, so none keeps its token by default
 check-checkout-credentials:
     uv run repoutils check-checkout-credentials
@@ -368,9 +372,9 @@ secrets-export-test $SECRETS_EXPORT_KEY='':
 actions-lock-check:
     gh actions-lock --verify
 
-# Pin every action the workflows use in .github/workflows/actions.lock (needs gh, logged in, with the github/gh-actions-lock extension)
+# Pin every action the workflows use in .github/workflows/actions.lock, relocking if verification fails (needs gh, logged in, with the github/gh-actions-lock extension)
 actions-lock:
-    gh actions-lock
+    uv run repoutils actions-lock
 
 # Check that the justfile is formatted as just's built-in formatter would
 just-fmt-check:
@@ -382,8 +386,8 @@ check: lock-platforms-check requirements-check whitespace-check sentence-per-lin
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.
 
-# Reformat code, autofix lint issues, reformat templates, the justfile and prose, sync dependency minimums, and relock actions.lock (actions-lock needs gh with the gh-actions-lock extension)
-fix: fmt lint-fix fmt-templates just-fmt doubled-spaces-fix requirements-fix actions-lock
+# Reformat code, autofix lint issues, reformat templates, the justfile and prose, sync dependency minimums, update Markdown action references, and relock actions.lock (actions-lock needs gh with the gh-actions-lock extension)
+fix: fmt lint-fix fmt-templates just-fmt doubled-spaces-fix requirements-fix pins-fix actions-lock
 
 # Run everything the CI workflow runs
 ci: lock-check sync check coverage docker-build docker-smoke
