@@ -36,7 +36,7 @@ repoutils = ["repoutils>=0.5.7"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.17.4",
-    "diff-cover>=11.0.4",
+    "diff-cover>=11.0.5",
     "django-stubs[compatible-mypy]>=6.1.2",
     "djlint>=1.54.0",
     "exolot>=0.7.0",
