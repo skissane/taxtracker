@@ -35,7 +35,7 @@ packages = ["src/lifetracker"]
 repoutils = ["repoutils>=0.5.7"]
 dev = [
     { include-group = "repoutils" },
-    "coverage>=7.17.4",
+    "coverage>=7.18.0",
     "diff-cover>=11.0.4",
     "django-stubs[compatible-mypy]>=6.1.2",
     "djlint>=1.54.0",
