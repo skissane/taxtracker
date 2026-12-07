@@ -612,7 +612,7 @@ dev = [
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.1.2" },
     { name = "djlint", specifier = ">=1.54.0" },
     { name = "exolot", specifier = ">=0.7.0" },
-    { name = "jactionlint", specifier = ">=2.6.0" },
+    { name = "jactionlint", specifier = ">=2.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-django", specifier = ">=4.14.0" },
