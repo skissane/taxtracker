@@ -607,7 +607,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "coverage", specifier = ">=7.17.4" },
+    { name = "coverage", specifier = ">=7.18.0" },
     { name = "diff-cover", specifier = ">=11.0.4" },
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.1.2" },
     { name = "djlint", specifier = ">=1.54.0" },
