@@ -610,7 +610,7 @@ dev = [
     { name = "coverage", specifier = ">=7.17.4" },
     { name = "diff-cover", specifier = ">=11.0.4" },
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = ">=6.1.2" },
-    { name = "djlint", specifier = ">=1.54.0" },
+    { name = "djlint", specifier = ">=1.54.2" },
     { name = "exolot", specifier = ">=0.7.0" },
     { name = "jactionlint", specifier = ">=2.6.0" },
     { name = "pytest", specifier = ">=9.2.0" },
