@@ -546,8 +546,8 @@ To fix lint and formatting on a pull request without checking it out, comment `/
 Running PR Fixes by hand on the branch (Actions → PR Fixes → Run workflow) does the same.
 It needs an `autofix` environment that only `master` can deploy to, with an `AUTOFIX_TOKEN` secret: a fine-grained PAT for this repo with Contents and Workflows: read and write.
 
-Every Monday the **Bump uv** workflow opens a pull request bumping uv to the version Dependabot used that week.
+On Mondays the **Bump uv** workflow checks which uv Dependabot used that week, and opens a pull request bumping uv to it if it's newer and no such pull request is open.
 It needs a `uv-bump` environment that only `master` can deploy to, with a `UV_BUMP_TOKEN` secret: a fine-grained PAT for this repo with Contents, Pull requests and Workflows: read and write.
-The **Export Secrets** workflow backs up the Actions secrets, encrypted to the SSH key that the `SECRETS_EXPORT_KEY` Actions variable names, as `<GitHub user>/SHA256:<fingerprint>` (`ssh-keygen -l` prints the fingerprint); CI fails on `master` and on this repo's pull requests without it.
+The **Export Secrets** workflow backs up the Actions secrets `pyproject.toml` lists (not Dependabot secrets, which only Dependabot's runs get), encrypted to the SSH key that the `SECRETS_EXPORT_KEY` Actions variable names, as `<GitHub user>/SHA256:<fingerprint>` (`ssh-keygen -l` prints the fingerprint); CI fails without it on `master` and on this repo's own pull requests other than Dependabot's.
 
 [`AGENTS.md`](AGENTS.md) has more detail on the code's layout, CI and conventions.
