@@ -32,7 +32,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see AGENTS.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.5.7"]
+repoutils = ["repoutils>=0.6.0"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",
@@ -120,6 +120,16 @@ dependabot = ["DEPENDABOT_FIX_TOKEN"]
 # fix-push.yml pushes /autofix's commits to a PR's branch with this; only
 # master can deploy to the autofix environment.
 environments.autofix = ["AUTOFIX_TOKEN"]
+# bump-uv.yml opens its PR, which changes workflows, with this; only master
+# can deploy to the uv-bump environment.
+environments.uv-bump = ["UV_BUMP_TOKEN"]
+
+# The Actions variables the workflows use, names only, which `just
+# variables-workflows-check` checks. SECRETS_EXPORT_KEY is the GitHub SSH key
+# export-secrets.yml encrypts to (and ci.yml's secrets-export job checks), as
+# USER/SHA256:FINGERPRINT.
+[tool.repoutils.variables]
+actions = ["SECRETS_EXPORT_KEY"]
 
 # The GitHub settings below are what `just github-settings-check` checks and
 # `just github-settings-ensure` applies (see AGENTS.md's GitHub settings).
@@ -159,6 +169,13 @@ immutable-releases = false
 # Only master can deploy to autofix, which holds AUTOFIX_TOKEN for
 # fix-push.yml, so a branch's own copy of a workflow can't read it.
 [tool.repoutils.environments.autofix]
+deployment-branches = "selected"
+allowed-branches = ["master"]
+allowed-tags = []
+
+# Only master can deploy to uv-bump either, which holds UV_BUMP_TOKEN for
+# bump-uv.yml. It's apart from autofix, as UV_BUMP_TOKEN can change workflows.
+[tool.repoutils.environments.uv-bump]
 deployment-branches = "selected"
 allowed-branches = ["master"]
 allowed-tags = []

@@ -29,17 +29,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+      # Installs the uv and just the project pins; uv then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.0
         with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
+          uv-version: "0.13.5"
           just-version: "1.58.0"
 
       - name: Check lockfile is up to date
@@ -50,7 +44,7 @@ jobs:
 
       # For `just check`'s actions-lock-check.
       - name: Install gh-actions-lock
-        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.5.7
+        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.6.0
 
       # Every check `just check` runs, so CI and `just check` can't drift apart.
       # GH_TOKEN is the job's read-only token, which is all gh actions-lock
@@ -172,17 +166,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+      # Installs the uv and just the project pins; uv then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.0
         with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
+          uv-version: "0.13.5"
           just-version: "1.58.0"
 
       # No --with-deps: the runner image already has the system libraries
@@ -250,17 +238,11 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+      # Installs the uv and just the project pins; uv then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.0
         with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
+          uv-version: "0.13.5"
           just-version: "1.58.0"
 
       - name: Download screenshots
@@ -286,10 +268,12 @@ jobs:
   # coverage/project status, which the test job waited for, and warns when
   # either falls short (never failing for that). Runs whether or not test then
   # failed (e.g. on the Docker smoke test), but only if test uploaded the
-  # report. Skipped, and queued per PR, like post-screenshots, and likewise
-  # posts only if HEAD_SHA is still the PR's head. Needs no secrets, runs the
-  # base commit's justfile, and installs nothing but repoutils alongside its
-  # token (`uv run --only-group repoutils`).
+  # report. Only for PRs from this repo, as on a fork's or Dependabot's PR
+  # GITHUB_TOKEN is read-only. Queued per PR, and posts only if the run's
+  # commit is still the PR's head, lest an older commit's slow run overwrite a
+  # newer report. Needs no secrets, and installs nothing beside its token: the
+  # post-patch-coverage action runs repoutils from source (stdlib only) with
+  # the runner's python3, reading the settings of the PR's base.
   post-patch-coverage:
     needs: test
     if: ${{ !cancelled() && needs.test.outputs.patch-report == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
@@ -304,53 +288,15 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      # The base commit's justfile, pyproject.toml and uv.lock, not the PR's,
-      # so a PR's changes to those files don't run beside this job's
-      # write-capable token (they take effect once it merges). The workflow
-      # file itself still comes from the PR, as in any pull_request run.
+      # The PR's base, not the PR: the job only reads the test job's
+      # artifacts, so it needs none of the PR's files.
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
-          just-version: "1.58.0"
-
-      - name: Download patch coverage report
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: patch-coverage
-          path: ${{ runner.temp }}/patch-coverage
-
-      - name: Download coverage reports
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: coverage-status
-          path: ${{ runner.temp }}/coverage-status
-
       - name: Post patch coverage to the PR
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          REPORTS: ${{ runner.temp }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # GITHUB_TOKEN can't look up its own login, so name it.
-        run: |
-          just patch-coverage-post "$PR_NUMBER" --commit "$HEAD_SHA" --run-url "$RUN_URL" --author 'github-actions[bot]' \
-            --report "$REPORTS/patch-coverage/patch-coverage.md" \
-            --coverage-report "$REPORTS/coverage-status/coverage.xml" --base "$BASE_SHA"
+        uses: sjktools/repoutils/.github/actions/post-patch-coverage@v0.6.0
 
   # Posts the test job's figures as two commit statuses, always success:
   # coverage/project, with the change from the PR's base (or on master, the
@@ -359,8 +305,8 @@ jobs:
   # coverage that PRs compare with. Only where GITHUB_TOKEN can post them, so
   # not on a fork's or Dependabot's PR. A token with statuses: write can post a
   # status named like any required check, so, like post-patch-coverage, this
-  # job runs the base commit's justfile on PRs and installs nothing but
-  # repoutils.
+  # job installs nothing: the post-coverage-status action runs repoutils from
+  # source with the runner's python3, reading the settings of the PR's base.
   post-coverage-status:
     needs: test
     if: ${{ !cancelled() && needs.test.outputs.coverage-report == 'success' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
@@ -370,46 +316,15 @@ jobs:
       statuses: write
 
     steps:
-      # On a PR, the base commit's justfile, pyproject.toml and uv.lock, not
-      # the PR's, so a PR's changes to those files don't run beside this job's
-      # write-capable token (the workflow file itself still comes from the
-      # PR). On master, the commit itself, two commits deep for its parent.
+      # On a PR, its base, not the PR, as the job only reads the test job's
+      # artifacts. On master, the commit.
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
-          just-version: "1.58.0"
-
-      - name: Download coverage reports
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: coverage-status
-          path: ${{ runner.temp }}/coverage-status
-
       - name: Post coverage as commit statuses
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          REPORTS: ${{ runner.temp }}/coverage-status
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          base="${PR_BASE:-$(git rev-parse HEAD^)}"
-          just coverage-status-post "$COMMIT" --base "$base" --run-url "$RUN_URL" \
-            --report "$REPORTS/coverage.xml" --patch-report "$REPORTS/patch-coverage.json"
+        uses: sjktools/repoutils/.github/actions/post-coverage-status@v0.6.0
 
   # Runs exolot on this repo's code, for information only: --exit-zero, so its
   # findings never fail the job (only a failed analysis does). It reports them
@@ -481,17 +396,11 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
+      # Installs the uv and just the project pins; uv then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.0
         with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
+          uv-version: "0.13.5"
           just-version: "1.58.0"
 
       - name: Download report
@@ -509,10 +418,12 @@ jobs:
   # Lists the files over pyproject.toml's line limit, for information only, in
   # the job summary and, on PRs, as a github-actions[bot] comment edited in
   # place, with the files the PR changes first. The report is cheap to make and
-  # needs only repoutils, so one job both makes and posts it, with the same
-  # precautions as post-exolot: only same-repo, non-Dependabot PRs post; queued
-  # per PR; posts only if HEAD_SHA is still the PR's head; runs the base
-  # commit's justfile and installs nothing but repoutils. See AGENTS.md.
+  # repoutils needs only the standard library, so one job both makes and posts
+  # it: only same-repo, non-Dependabot PRs post; queued per PR; posts only if
+  # the run's commit is still the PR's head; installs nothing. The long-files
+  # action runs repoutils from source with the runner's python3, and reads the
+  # PR's head, checked out into head/, only as data, so its [tool.repoutils]
+  # settings apply. See AGENTS.md.
   long-files:
     runs-on: ubuntu-latest
     permissions:
@@ -523,57 +434,8 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      # The justfile, pyproject.toml and uv.lock that run here come from the
-      # base commit on PRs (else this commit), as in post-patch-coverage, so
-      # nothing from the PR runs beside this job's write-capable token.
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
-
-      # The PR's head (else this commit), as the data the report is about, as
-      # for exolot, so line counts and links match the PR's code; its
-      # [tool.repoutils] settings apply. Full history for the merge base with
-      # the base branch.
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: head
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
-          just-version: "1.58.0"
-
-      # The recipe runs in head (it's [no-cd]) with the base's repoutils.
       - name: List long files
-        working-directory: head
-        env:
-          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || '' }}
-        run: |
-          trap 'mkdir -p "$RUNNER_TEMP/step-summaries" && cp "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/step-summaries/long-files.md"' EXIT
-          just --justfile ../justfile long-files --base "$BASE" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Post report to the PR
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-        working-directory: head
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BASE: origin/${{ github.base_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # GITHUB_TOKEN can't look up its own login, so name it.
-        run: just --justfile ../justfile long-files --base "$BASE" --commit "$HEAD_SHA" --post "$PR_NUMBER" --author 'github-actions[bot]'
+        uses: sjktools/repoutils/.github/actions/long-files@v0.6.0
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
       # copies it to step-summaries/ for this artifact (see AGENTS.md).
@@ -589,8 +451,8 @@ jobs:
   # pyproject.toml's [tool.repoutils.added-strings]), for information only, in
   # the job summary and as a github-actions[bot] comment that later runs edit.
   # Like long-files: posts only on same-repo, non-Dependabot PRs, and only once
-  # the PR adds one; queued per PR; posts only if HEAD_SHA is still the PR's
-  # head.
+  # the PR adds one; queued per PR; posts only if the run's commit is still the
+  # PR's head; installs nothing; reads the PR's checkout only as data.
   added-strings:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -602,56 +464,8 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      # The justfile, pyproject.toml and uv.lock that run here come from the
-      # PR's base commit, as in post-patch-coverage, so nothing from the PR
-      # runs beside this job's write-capable token.
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha }}
-
-      # The PR's head, as the data the report is about, so lines and links
-      # match the PR's code; its [tool.repoutils] settings apply. Full history
-      # for the merge base with the base branch.
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: head
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.13.5"
-
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
-          just-version: "1.58.0"
-
-      # The recipe runs in head (it's [no-cd]) with the base's repoutils.
       - name: List added strings
-        working-directory: head
-        env:
-          BASE: origin/${{ github.base_ref }}
-        run: |
-          trap 'mkdir -p "$RUNNER_TEMP/step-summaries" && cp "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/step-summaries/added-strings.md"' EXIT
-          just --justfile ../justfile added-strings --base "$BASE" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Post report to the PR
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
-        working-directory: head
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BASE: origin/${{ github.base_ref }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # GITHUB_TOKEN can't look up its own login, so name it.
-        run: just --justfile ../justfile added-strings --base "$BASE" --commit "$HEAD_SHA" --post "$PR_NUMBER" --author 'github-actions[bot]'
+        uses: sjktools/repoutils/.github/actions/added-strings@v0.6.0
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
       # copies it to step-summaries/ for this artifact (see AGENTS.md).
@@ -663,18 +477,43 @@ jobs:
           path: ${{ runner.temp }}/step-summaries/
           if-no-files-found: ignore
 
-  # Runs on a Dependabot branch, whose bumped dependency we don't trust, so the
-  # write-capable DEPENDABOT_FIX_TOKEN is only exposed to the final push step:
-  # checkout doesn't persist credentials, and nothing installs the project or its
-  # dependencies (requirements-fix needs only the standard library). GITHUB_TOKEN
-  # is read-only on Dependabot runs whatever this job asks for, so ask for read.
+  # Checks that the Export Secrets workflow's export still works, so a broken
+  # age pin, a change to `secrets export` or a wrong or replaced
+  # SECRETS_EXPORT_KEY shows up here rather than in a backup run. `secrets
+  # export --self-test` round-trips made-up secrets (never real ones) through
+  # the pinned age, encrypting to a throwaway age key and to the GitHub key
+  # SECRETS_EXPORT_KEY names. It references no secrets.
+  secrets-export:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      # Runs repoutils from the action's commit with the same pinned age the
+      # Export Secrets workflow installs. A fork's or Dependabot's run may not
+      # get the repository's variables, so only master's runs and this
+      # repository's own PRs need the key.
+      - name: Round-trip made-up secrets through secrets export
+        uses: sjktools/repoutils/.github/actions/export-secrets-test@v0.6.0
+        with:
+          export-key: ${{ vars.SECRETS_EXPORT_KEY }}
+          require-key: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+
+  # Runs on a Dependabot branch, whose bumped dependency we don't trust:
+  # checkout doesn't persist credentials, and nothing installs the project or
+  # its dependencies (the dependabot-fix action runs repoutils from source with
+  # the runner's python3), but `uv lock` may still build a bumped sdist to read
+  # its metadata. So this job never references the write-capable
+  # DEPENDABOT_FIX_TOKEN, and the action hands its commit to dependabot-push as
+  # a Git bundle. GITHUB_TOKEN is read-only on Dependabot runs whatever this
+  # job asks for, so ask for read.
   dependabot-fix:
     if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
-      head: ${{ steps.commit.outputs.head }}
+      head: ${{ steps.fix.outputs.head }}
 
     steps:
       # The PR head from the event, which dependabot-push checks the fix is a
@@ -691,50 +530,13 @@ jobs:
         with:
           version: "0.13.5"
 
-      - name: Set up Python
-        run: uv python install 3.14.9
-
-      - name: Install just
-        uses: extractions/setup-just@v4.0.0
-        with:
-          just-version: "1.58.0"
-
       # Dependabot's uv may write uv.lock in a newer format than ours, changing
-      # lines unrelated to the bump; redo its version changes with our uv.
-      - name: Re-lock with the pinned uv
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: just dependabot-relock "origin/$BASE_REF"
-
-      # Also re-locks, as uv.lock records each minimum.
-      - name: Update dependency minimum versions
-        run: just requirements-fix
-
-      - name: Commit if needed
-        id: commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          start="$(git rev-parse HEAD)"
-          git add pyproject.toml uv.lock
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: re-lock with pinned uv and sync dependency minimum versions"
-            git bundle create "$RUNNER_TEMP/dependabot-fix.bundle" "$start..HEAD"
-            echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload the fix
-        if: steps.commit.outputs.head
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: dependabot-fix
-          # A re-run of the workflow replaces the previous attempt's bundle.
-          overwrite: true
-          path: ${{ runner.temp }}/dependabot-fix.bundle
-          retention-days: 1
-          if-no-files-found: error
+      # lines unrelated to the bump, so this redoes its version changes with
+      # our uv, syncs the dependency minimums, and uploads any commit as the
+      # artifact dependabot-fix.
+      - name: Re-lock and sync dependency minimums
+        id: fix
+        uses: sjktools/repoutils/.github/actions/dependabot-fix@v0.6.0
 
   # A fresh runner that runs no code from the Dependabot branch: it checks out
   # the PR head, fetches the bundled commit onto it, checks it changes only
@@ -766,7 +568,7 @@ jobs:
       # meant to change: one commit on the PR head, touching only pyproject.toml
       # and uv.lock.
       - name: Push the fix
-        uses: sjktools/repoutils/.github/actions/push-bundle@v0.5.7
+        uses: sjktools/repoutils/.github/actions/push-bundle@v0.6.0
         with:
           token: ${{ secrets.DEPENDABOT_FIX_TOKEN }}
           artifact: dependabot-fix

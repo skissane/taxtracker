@@ -4,8 +4,11 @@ version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
+    # bump-uv.yml runs four hours later, to bump uv to the version this run used.
     schedule:
       interval: "weekly"
+      day: "monday"
+      time: "02:00"
     cooldown:
       default-days: 7
     versioning-strategy: "increase"
