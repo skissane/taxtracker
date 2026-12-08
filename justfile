@@ -50,6 +50,10 @@ whitespace-check:
 sentence-per-line-check:
     uv run repoutils check-sentence-per-line
 
+# Check relative links in AGENTS.md, README.md and docs/**/*.md point at files and headings that exist
+links-check:
+    uv run repoutils check-links
+
 # Check that screenshots/ has nothing tracked but its unchanged .gitignore
 screenshots-dir-check:
     uv run repoutils check-screenshots-dir
@@ -364,6 +368,10 @@ prose-check:
 check-justfile:
     uv run repoutils check-justfile --just {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }}
 
+# Check that the project has the standard GitHub Actions workflows, with their names and the repoutils actions they use
+check-workflows:
+    uv run repoutils check-workflows
+
 # Check `secrets export` round-trips made-up secrets through age (on the PATH), also encrypting to the GitHub key given as USER/SHA256:FINGERPRINT
 secrets-export-test $SECRETS_EXPORT_KEY='':
     {{ repoutils }} secrets export --self-test ${SECRETS_EXPORT_KEY:+--github-key "$SECRETS_EXPORT_KEY"}
@@ -381,7 +389,7 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy lint-templates fmt-check-templates lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check check-justfile
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy lint-templates fmt-check-templates lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.
