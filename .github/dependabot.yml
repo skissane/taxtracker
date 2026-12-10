@@ -18,6 +18,9 @@ updates:
       - dependency-name: "repoutils"
       # Likewise exolot, whose analyze action the exolot job uses.
       - dependency-name: "exolot"
+    labels:
+      - "dependencies"
+      - "type:maintenance"
 
   # Workflows name actions by version tag, and .github/workflows/actions.lock
   # pins each to a commit; Dependabot updates both together.
@@ -46,8 +49,10 @@ updates:
       default-days: 7
     ignore:
       # `just check-pins` needs this tag to match [tool.uv] required-version
-      # and the workflows' setup-uv versions, so all three move together, by hand.
-      - dependency-name: "ghcr.io/astral-sh/uv"
+      # and the workflows' setup-uv versions, so all three move together, by
+      # bump-uv.yml. Dependabot names a Docker image without its registry, so
+      # this is "astral-sh/uv"; "ghcr.io/astral-sh/uv" matches nothing.
+      - dependency-name: "astral-sh/uv"
       # python:3.14-slim already gets each patch release on rebuild; a new
       # minor goes with requires-python and CI's Python, by hand.
       - dependency-name: "python"

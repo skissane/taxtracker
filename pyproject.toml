@@ -32,7 +32,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see AGENTS.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.6.0"]
+repoutils = ["repoutils>=0.6.2"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",
@@ -57,6 +57,9 @@ screenshots = [
 [tool.repoutils]
 comment-prefix = "lifetracker"
 default-branch = "master"
+# CI posts screenshots to PRs, and djlint lints and formats the Django
+# templates, so their recipes and jobs are standard.
+features = ["screenshots", "djlint"]
 
 # Files `just long-files` reports when they're over their limit (see AGENTS.md):
 # tracked files matching an `include` glob and no `exclude` one (`*` matches
@@ -123,6 +126,9 @@ environments.autofix = ["AUTOFIX_TOKEN"]
 # bump-uv.yml opens its PR, which changes workflows, with this; only master
 # can deploy to the uv-bump environment.
 environments.uv-bump = ["UV_BUMP_TOKEN"]
+# dependabot-merge.yml syncs and squash-merges Dependabot's PRs with this; only
+# master can deploy to the dependabot-merge environment.
+environments.dependabot-merge = ["DEPENDABOT_MERGE_TOKEN"]
 
 # The Actions variables the workflows use, names only, which `just
 # variables-workflows-check` checks. SECRETS_EXPORT_KEY is the GitHub SSH key
@@ -180,10 +186,17 @@ deployment-branches = "selected"
 allowed-branches = ["master"]
 allowed-tags = []
 
+# Only master can deploy to dependabot-merge either, which holds
+# DEPENDABOT_MERGE_TOKEN for dependabot-merge.yml.
+[tool.repoutils.environments.dependabot-merge]
+deployment-branches = "selected"
+allowed-branches = ["master"]
+allowed-tags = []
+
 # The rulesets `repoutils rulesets` checks or creates, each giving only what
 # differs from a new ruleset's defaults. master changes only by a squash-merged
-# PR whose test and screenshot checks passed on an up-to-date head; admins can
-# bypass.
+# PR whose test, check-and-build, coverage and screenshot checks passed on an
+# up-to-date head; admins can bypass.
 [tool.repoutils.rulesets.main]
 include = ["~DEFAULT_BRANCH"]
 bypass = [{ role = "admin" }]
@@ -200,6 +213,8 @@ allowed-merge-methods = ["squash"]
 # "Require branches to be up to date before merging", so a PR's checks ran against what it merges into.
 strict-required-status-checks-policy = true
 required-status-checks = [
+    { context = "check-and-build", app = "github-actions" },
+    { context = "coverage", app = "github-actions" },
     { context = "post-screenshots", app = "github-actions" },
     { context = "screenshots", app = "github-actions" },
     { context = "test", app = "github-actions" },

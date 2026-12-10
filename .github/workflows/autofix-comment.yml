@@ -26,6 +26,9 @@ on:
 # in step. Every comment, on an issue too, starts a run, whose jobs skip it.
 run-name: "Comment on #${{ github.event.issue.number }}"
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   dispatch:
     # A cheap pre-filter; autofix-start checks the exact match, as expressions
@@ -59,7 +62,7 @@ jobs:
 
       - name: Run PR Fixes and push its fixes
         id: autofix
-        uses: sjktools/repoutils/.github/actions/autofix-start@v0.6.0
+        uses: sjktools/repoutils/.github/actions/autofix-start@v0.6.2
         with:
           pr: ${{ github.event.issue.number }}
           comment-id: ${{ github.event.comment.id }}
@@ -81,7 +84,7 @@ jobs:
 
     steps:
       - name: Relock actions.lock
-        uses: sjktools/repoutils/.github/actions/autofix-relock@v0.6.0
+        uses: sjktools/repoutils/.github/actions/autofix-relock@v0.6.2
         with:
           head-sha: ${{ needs.dispatch.outputs.head-sha }}
 
@@ -107,7 +110,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Push the relock, then run PR Fixes and push its fixes
-        uses: sjktools/repoutils/.github/actions/autofix-start@v0.6.0
+        uses: sjktools/repoutils/.github/actions/autofix-start@v0.6.2
         with:
           pr: ${{ github.event.issue.number }}
           comment-id: ${{ github.event.comment.id }}
