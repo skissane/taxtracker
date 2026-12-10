@@ -68,7 +68,7 @@ jobs:
 
       - name: Bump uv
         id: bump
-        uses: sjktools/repoutils/.github/actions/uv-bump@v0.6.0
+        uses: sjktools/repoutils/.github/actions/uv-bump@v0.6.1
 
   push:
     needs: bump
@@ -82,7 +82,7 @@ jobs:
 
     steps:
       - name: Open the pull request
-        uses: sjktools/repoutils/.github/actions/uv-bump-push@v0.6.0
+        uses: sjktools/repoutils/.github/actions/uv-bump-push@v0.6.1
         with:
           version: ${{ needs.bump.outputs.version }}
           token: ${{ secrets.UV_BUMP_TOKEN }}

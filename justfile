@@ -345,6 +345,11 @@ github-settings-ensure *args:
 inspect-secrets *args:
     uv run repoutils secrets inspect-remote {{ args }}
 
+# Run the Export Secrets workflow on the default branch, decrypt its export with your SSH key, print it and delete the artifacts; needs a token with Actions write access
+[positional-arguments]
+export-secrets *args:
+    {{ repoutils }} secrets export-remote "$@"
+
 # Format the justfile with just's built-in formatter
 just-fmt:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt
@@ -372,6 +377,14 @@ check-justfile:
 check-workflows:
     uv run repoutils check-workflows
 
+# Check that .github/dependabot.yml has the standard updates, with their labels and ignores
+check-dependabot:
+    uv run repoutils check-dependabot
+
+# Check that pyproject.toml enables and configures repoutils' hatchling build hooks
+check-build-hooks:
+    uv run repoutils check-build-hooks
+
 # Check `secrets export` round-trips made-up secrets through age (on the PATH), also encrypting to the GitHub key given as USER/SHA256:FINGERPRINT
 secrets-export-test $SECRETS_EXPORT_KEY='':
     {{ repoutils }} secrets export --self-test ${SECRETS_EXPORT_KEY:+--github-key "$SECRETS_EXPORT_KEY"}
@@ -389,7 +402,7 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy lint-templates fmt-check-templates lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy lint-templates fmt-check-templates lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows check-dependabot check-build-hooks
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.
