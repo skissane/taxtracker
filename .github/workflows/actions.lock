@@ -29,6 +29,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'anthropics/claude-code-action@v1.0.290'
         - 'sjktools/repoutils@v0.6.1'
+    '.github/workflows/dependabot-merge.yml':
+        - 'sjktools/repoutils@v0.6.1'
     '.github/workflows/export-secrets.yml':
         - 'sjktools/repoutils@v0.6.1'
     '.github/workflows/fix-push.yml':

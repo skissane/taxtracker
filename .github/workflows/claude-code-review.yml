@@ -22,6 +22,9 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('self-test-claude-code-review.yml-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   # Decides whether the comment or review asks for "@claude review" (it must
   # start with it), by the rule in `repoutils claude-route`, which

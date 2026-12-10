@@ -54,6 +54,9 @@ concurrency:
 
 permissions: {}
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   # Checks the fix run and finds its PR, without the autofix environment, so a
   # run with nothing to push never enters it. It skips a workflow_run event for

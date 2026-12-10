@@ -6,30 +6,72 @@ on:
   pull_request:
     branches: ["**"]
 
+# A push to a PR cancels the CI run of its earlier commit, whose jobs would
+# hold up the new commit's run. Any other run has a group of its own and
+# always finishes, as a group keeps only one pending run: each master commit
+# needs its coverage status, publish and deploy.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci.yml-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
+  # The test suite. Like repoutils' standard ci.yml, the checks and the build
+  # are in build and coverage in coverage, so main's ruleset requires the same
+  # check names in every project that uses repoutils.
   test:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # For wait-for-base-coverage to read the base commit's check runs and
-      # statuses, and the summary step its coverage/project status.
-      checks: read
-      statuses: read
-    outputs:
-      # So post-coverage-status posts the coverage statuses, and
-      # post-patch-coverage the report, even if a later step fails.
-      coverage-report: ${{ steps.coverage-report.outcome }}
-      patch-report: ${{ steps.patch-report.outcome }}
 
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      # Installs the uv and just the project pins, and runs `just sync`; uv
+      # then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.1
+        with:
+          uv-version: "0.13.5"
+          just-version: "1.58.0"
+          sync: "true"
+
+      # tests/core/test_envoy.py runs the real Envoy with Docker, and fails
+      # rather than being skipped without Docker when LIFETRACKER_REQUIRE_ENVOY
+      # is set.
+      - name: Run tests
+        run: just test
+        env:
+          LIFETRACKER_REQUIRE_ENVOY: "1"
+
+  # Every check, then the Docker image that publish pushes and deploy deploys.
+  # Its if: checks needs.test.result itself, as test's ancestor dependabot-fix
+  # is skipped on most runs (see AGENTS.md's Pitfalls).
+  build:
+    # main's ruleset requires this check by name (see pyproject.toml), as in
+    # repoutils.
+    name: check-and-build
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # Full history, for `just check`'s blame-ignore-revs-check.
           fetch-depth: 0
 
       # Installs the uv and just the project pins; uv then uses .python-version.
+      # `just sync` comes after lock-check, as it would update uv.lock.
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.1
         with:
@@ -58,9 +100,63 @@ jobs:
           BLAME_IGNORE_REVS_TARGET: ${{ github.event.pull_request.base.sha || 'HEAD' }}
         run: just check
 
-      # tests/core/test_envoy.py runs the real Envoy with Docker, and fails
-      # rather than being skipped without Docker when LIFETRACKER_REQUIRE_ENVOY
-      # is set.
+      - name: Build Docker image
+        run: just docker-build
+
+      - name: Smoke test Docker image
+        run: just docker-smoke
+
+      # Hand the checked image to the publish job, so the image pushed to GHCR
+      # and deployed is the one built and checked here, not a rebuild. This job
+      # only needs read access; pushing happens in publish, which doesn't run
+      # repo code.
+      - name: Save Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: docker save -o lifetracker-image.tar lifetracker
+
+      - name: Upload Docker image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: docker-image
+          path: lifetracker-image.tar
+          retention-days: 1
+
+  # The tests under coverage, beside test and build rather than after them, so
+  # a PR gets its coverage report sooner. Same needs/if as test.
+  coverage:
+    needs: dependabot-fix
+    if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # For wait-for-base-coverage to read the base commit's check runs and
+      # statuses, and the summary step its coverage/project status.
+      checks: read
+      statuses: read
+    outputs:
+      # So post-coverage-status posts the coverage statuses, and
+      # post-patch-coverage the report, even if a later step fails.
+      coverage-report: ${{ steps.coverage-report.outcome }}
+      patch-report: ${{ steps.patch-report.outcome }}
+
+    steps:
+      # Full history so diff-cover can find the merge base with the PR's base branch.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Installs the uv and just the project pins, and runs `just sync`; uv
+      # then uses .python-version.
+      - name: Set up uv and just
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.1
+        with:
+          uv-version: "0.13.5"
+          just-version: "1.58.0"
+          sync: "true"
+
+      # As in test, so the Envoy tests run rather than being skipped.
       - name: Run tests with coverage
         run: just coverage
         env:
@@ -95,33 +191,11 @@ jobs:
           path: patch-coverage.md
           retention-days: 14
 
-      - name: Build Docker image
-        run: just docker-build
-
-      - name: Smoke test Docker image
-        run: just docker-smoke
-
-      # Hand the tested image to the publish job, so the image pushed to GHCR
-      # and deployed is the one built and checked here, not a rebuild. This job only needs
-      # read access; pushing happens in publish, which doesn't run repo code.
-      - name: Save Docker image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: docker save -o lifetracker-image.tar lifetracker
-
-      - name: Upload Docker image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: docker-image
-          path: lifetracker-image.tar
-          retention-days: 1
-
       # The comparison with the PR's base reads the base commit's
       # coverage/project status, which the base's own post-coverage-status job
       # posts, so wait for it (e.g. a stacked PR rebased onto master just as its
-      # parent merged, while master's run is still going). Last, so the Docker
-      # steps give the base's run time to finish. It never fails the job, only
-      # warns, and is quick when the base's CI has finished.
+      # parent merged, while master's run is still going). It never fails the
+      # job, only warns, and is quick when the base's CI has finished.
       - name: Wait for the PR base's coverage status
         if: github.event_name == 'pull_request'
         run: just wait-for-base-coverage "$GITHUB_REPOSITORY" "$BASE_SHA"
@@ -202,12 +276,12 @@ jobs:
   # images are uploaded with SCREENSHOTS_TOKEN, a fine-grained PAT (the job
   # fails if it's unset); the comment itself is written with GITHUB_TOKEN.
   # Skipped for forks and Dependabot, whose runs don't get the repo's Actions
-  # secrets (and whose code shouldn't see the tokens). It runs the PR's base
-  # commit's justfile, and installs nothing but repoutils (`uv run
-  # --only-group repoutils`), so nothing from the PR runs with the tokens. Queued
-  # per PR, so two runs can't both see no previous comment and both post; not in
-  # commit order, though, so the script posts only if HEAD_SHA is still the
-  # PR's head, lest an older commit's slow run overwrite newer screenshots.
+  # secrets (and whose code shouldn't see the tokens). repoutils'
+  # post-screenshots action installs nothing and reads only the base commit's
+  # pyproject.toml, so nothing from the PR runs with the tokens. Queued per PR,
+  # so two runs can't both see no previous comment and both post; not in commit
+  # order, though, so it posts only if the run's commit is still the PR's head,
+  # lest an older commit's slow run overwrite newer screenshots.
   post-screenshots:
     needs: screenshots
     if: ${{ !cancelled() && needs.screenshots.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
@@ -220,63 +294,38 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - name: Check token configuration
-        env:
-          SCREENSHOTS_TOKEN: ${{ secrets.SCREENSHOTS_TOKEN }}
-        run: |
-          if [ -z "$SCREENSHOTS_TOKEN" ]; then
-            echo "SCREENSHOTS_TOKEN secret is not set" >&2
-            exit 1
-          fi
-
-      # The base commit's justfile, pyproject.toml and uv.lock, not the PR's,
-      # so a PR's changes to those files don't run beside this job's
-      # write-capable token (they take effect once it merges). The workflow
-      # file itself still comes from the PR, as in any pull_request run.
+      # The base commit's pyproject.toml, not the PR's, for its comment-prefix
+      # setting, which the comment's marker uses.
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: pyproject.toml
+          sparse-checkout-cone-mode: false
 
-      # Installs the uv and just the project pins; uv then uses .python-version.
-      - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.1
-        with:
-          uv-version: "0.13.5"
-          just-version: "1.58.0"
-
-      - name: Download screenshots
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: screenshots
-          path: screenshots
-
+      # Runs repoutils from the action's own commit with the runner's python3,
+      # installing nothing, so nothing from the PR runs with the tokens. It
+      # fails if SCREENSHOTS_TOKEN is unset.
       - name: Post screenshots to the PR
-        env:
-          SCREENSHOTS_TOKEN: ${{ secrets.SCREENSHOTS_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # GITHUB_TOKEN can't look up its own login, so name it.
-        run: just screenshots-post "$PR_NUMBER" --commit "$HEAD_SHA" --run-url "$RUN_URL" --author 'github-actions[bot]'
+        uses: sjktools/repoutils/.github/actions/post-screenshots@v0.6.1
+        with:
+          screenshots-token: ${{ secrets.SCREENSHOTS_TOKEN }}
 
   # Post the patch-coverage artifact (diff-cover's Markdown report) to the PR
   # as a github-actions[bot] comment, or edit the one posted before, so it's
-  # seen without opening the test job's summary. It adds the project's coverage
-  # from the coverage-status artifact, and its change from the base's
-  # coverage/project status, which the test job waited for, and warns when
-  # either falls short (never failing for that). Runs whether or not test then
-  # failed (e.g. on the Docker smoke test), but only if test uploaded the
-  # report. Only for PRs from this repo, as on a fork's or Dependabot's PR
+  # seen without opening the coverage job's summary. It adds the project's
+  # coverage from the coverage-status artifact, and its change from the base's
+  # coverage/project status, which the coverage job waited for, and warns when
+  # either falls short (never failing for that). Runs whether or not coverage
+  # then failed, but only if coverage uploaded the report. Only for PRs from this repo, as on a fork's or Dependabot's PR
   # GITHUB_TOKEN is read-only. Queued per PR, and posts only if the run's
   # commit is still the PR's head, lest an older commit's slow run overwrite a
   # newer report. Needs no secrets, and installs nothing beside its token: the
   # post-patch-coverage action runs repoutils from source (stdlib only) with
   # the runner's python3, reading the settings of the PR's base.
   post-patch-coverage:
-    needs: test
-    if: ${{ !cancelled() && needs.test.outputs.patch-report == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    needs: coverage
+    if: ${{ !cancelled() && needs.coverage.outputs.patch-report == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -288,7 +337,7 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      # The PR's base, not the PR: the job only reads the test job's
+      # The PR's base, not the PR: the job only reads the coverage job's
       # artifacts, so it needs none of the PR's files.
       - uses: actions/checkout@v7.0.1
         with:
@@ -298,7 +347,7 @@ jobs:
       - name: Post patch coverage to the PR
         uses: sjktools/repoutils/.github/actions/post-patch-coverage@v0.6.1
 
-  # Posts the test job's figures as two commit statuses, always success:
+  # Posts the coverage job's figures as two commit statuses, always success:
   # coverage/project, with the change from the PR's base (or on master, the
   # commit's parent) when that has one, and coverage/patch. On a PR they go on
   # its head, and on master on the commit, so master's keep a history of
@@ -308,15 +357,15 @@ jobs:
   # job installs nothing: the post-coverage-status action runs repoutils from
   # source with the runner's python3, reading the settings of the PR's base.
   post-coverage-status:
-    needs: test
-    if: ${{ !cancelled() && needs.test.outputs.coverage-report == 'success' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
+    needs: coverage
+    if: ${{ !cancelled() && needs.coverage.outputs.coverage-report == 'success' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       statuses: write
 
     steps:
-      # On a PR, its base, not the PR, as the job only reads the test job's
+      # On a PR, its base, not the PR, as the job only reads the coverage job's
       # artifacts. On master, the commit.
       - uses: actions/checkout@v7.0.1
         with:
@@ -607,14 +656,14 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLY_APP: ${{ secrets.FLY_APP }}
 
-  # Push the image the test job built to GHCR, tagged with the commit SHA and
+  # Push the image the build job built to GHCR, tagged with the commit SHA and
   # latest. Its image output (<repo>@sha256:<digest>) is what deploy deploys.
-  # The if: checks needs.test.result itself, rather than relying on the implicit
+  # The if: checks needs.build.result itself, rather than relying on the implicit
   # success(), because success() also checks transitive dependencies, and
   # dependabot-fix (test's dependency) is always skipped on master pushes.
   publish:
-    needs: test
-    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -657,7 +706,7 @@ jobs:
   # Deploy master to Fly.io once the image is published. The FLY_APP secret
   # holds the app's name (kept out of the public repo; see fly.toml) and
   # FLY_API_TOKEN is a deploy token scoped to that app. Fly pulls the image
-  # from GHCR by digest, so it's exactly the one the test job built; that
+  # from GHCR by digest, so it's exactly the one the build job built; that
   # overrides fly.toml's [build] image (:latest), which could have moved on if
   # a later run has published since. The checkout is for fly.toml and the
   # health check script.

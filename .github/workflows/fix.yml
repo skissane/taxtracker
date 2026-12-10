@@ -48,6 +48,9 @@ concurrency:
 
 permissions: {}
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   fix:
     runs-on: ubuntu-latest

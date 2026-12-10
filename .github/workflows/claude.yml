@@ -22,6 +22,9 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('self-test-claude.yml-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   # Decides whether a comment, review or new issue's body is a request to
   # @claude at all (it must start with "@claude"; an issue's title never

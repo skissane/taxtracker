@@ -34,10 +34,6 @@ requirements-fix:
     {{ repoutils }} requirements-min-versions fix
     uv lock
 
-# Re-lock a Dependabot branch's uv.lock with this uv, from the base ref's uv.lock
-dependabot-relock base:
-    {{ repoutils }} dependabot-relock {{ quote(base) }}
-
 # Check that uv.lock only has wheels for the platforms pyproject.toml allows
 lock-platforms-check:
     uv run repoutils check-lock-platforms
@@ -85,19 +81,19 @@ fmt-check:
 fmt:
     uv run --group dev ruff format .
 
-# Lint Django templates with djlint
-lint-templates:
+# Lint the templates with djlint (see pyproject.toml's [tool.djlint])
+templates-lint:
     uv run --group dev djlint --lint .
 
-# Check Django template formatting with djlint
-fmt-check-templates:
+# Check the templates are formatted with djlint, without changing them
+templates-fmt-check:
     uv run --group dev djlint --check .
 
 # djlint --reformat exits 1 when it changes a file, so then check the result
 # instead, which fails only if something is still wrong.
 
-# Format Django templates with djlint
-fmt-templates:
+# Format the templates with djlint
+templates-fmt:
     uv run --group dev djlint --reformat . || uv run --group dev djlint --check .
 
 # Run the test suite in parallel with pytest-xdist
@@ -333,17 +329,20 @@ secrets-workflows-check:
 variables-workflows-check:
     uv run repoutils variables check-workflows
 
-# Check that the repository's GitHub settings (labels, rulesets, environments, ...) match pyproject.toml; needs an admin token
+# Check the GitHub settings that pyproject.toml declares (labels, rulesets, environments, ...); needs an admin token, so CI doesn't run it
+[positional-arguments]
 github-settings-check *args:
-    uv run repoutils github-settings check {{ args }}
+    {{ repoutils }} github-settings check "$@"
 
-# Apply the GitHub settings pyproject.toml declares, creating what's missing; needs an admin token
+# Apply the GitHub settings that pyproject.toml declares, creating what's missing; needs an admin token
+[positional-arguments]
 github-settings-ensure *args:
-    uv run repoutils github-settings ensure {{ args }}
+    {{ repoutils }} github-settings ensure "$@"
 
-# Run the Inspect Secrets workflow on master and print what it found about each secret (token types, owners, expiry); needs a token with Actions write access
+# Run the Inspect Secrets workflow on the default branch and print what it found about each secret (token types, owners, expiry); needs a token with Actions write access
+[positional-arguments]
 inspect-secrets *args:
-    uv run repoutils secrets inspect-remote {{ args }}
+    {{ repoutils }} secrets inspect-remote "$@"
 
 # Run the Export Secrets workflow on the default branch, decrypt its export with your SSH key, print it and delete the artifacts; needs a token with Actions write access
 [positional-arguments]
@@ -402,13 +401,13 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy lint-templates fmt-check-templates lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows check-dependabot check-build-hooks
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows check-dependabot check-build-hooks
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.
 
 # Reformat code, autofix lint issues, reformat templates, the justfile and prose, sync dependency minimums, update Markdown action references, and relock actions.lock (actions-lock needs gh with the gh-actions-lock extension)
-fix: fmt lint-fix fmt-templates just-fmt doubled-spaces-fix requirements-fix pins-fix actions-lock
+fix: fmt lint-fix templates-fmt just-fmt doubled-spaces-fix requirements-fix pins-fix actions-lock
 
 # Run everything the CI workflow runs
 ci: lock-check sync check coverage docker-build docker-smoke

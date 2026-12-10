@@ -26,6 +26,9 @@ on:
 # in step. Every comment, on an issue too, starts a run, whose jobs skip it.
 run-name: "Comment on #${{ github.event.issue.number }}"
 
+env:
+  PYTHONUNBUFFERED: "1"
+
 jobs:
   dispatch:
     # A cheap pre-filter; autofix-start checks the exact match, as expressions
