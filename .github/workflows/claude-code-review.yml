@@ -60,7 +60,7 @@ jobs:
     steps:
       - name: Route
         id: route
-        uses: sjktools/repoutils/.github/actions/claude-route@v0.6.1
+        uses: sjktools/repoutils/.github/actions/claude-route@v0.6.2
         with:
           text: ${{ github.event.comment.body || github.event.review.body || github.event.issue.body }}
 
@@ -134,7 +134,7 @@ jobs:
 
       - name: Run Claude Code Review
         id: claude-review
-        uses: anthropics/claude-code-action@v1.0.290
+        uses: anthropics/claude-code-action@v1.0.293
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           show_full_output: 'true'
@@ -172,7 +172,7 @@ jobs:
       # Posts a new report and hides this workflow's earlier ones as outdated.
       - name: Comment self-test report on PR
         if: always() && steps.self-test-report.outputs.report != ''
-        uses: sjktools/repoutils/.github/actions/post-comment@v0.6.1
+        uses: sjktools/repoutils/.github/actions/post-comment@v0.6.2
         with:
           pr: ${{ github.event.pull_request.number }}
           body: ${{ steps.self-test-report.outputs.report }}
