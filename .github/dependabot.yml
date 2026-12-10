@@ -18,6 +18,9 @@ updates:
       - dependency-name: "repoutils"
       # Likewise exolot, whose analyze action the exolot job uses.
       - dependency-name: "exolot"
+    labels:
+      - "dependencies"
+      - "type:maintenance"
 
   # Workflows name actions by version tag, and .github/workflows/actions.lock
   # pins each to a commit; Dependabot updates both together.

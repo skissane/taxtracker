@@ -548,6 +548,8 @@ It needs an `autofix` environment that only `master` can deploy to, with an `AUT
 
 On Mondays the **Bump uv** workflow checks which uv Dependabot used that week, and opens a pull request bumping uv to it if it's newer and no such pull request is open.
 It needs a `uv-bump` environment that only `master` can deploy to, with a `UV_BUMP_TOKEN` secret: a fine-grained PAT for this repo with Contents, Pull requests and Workflows: read and write.
+The **Dependabot merge** workflow, run by hand from `master`, merges the open Dependabot pull requests one at a time, bringing each up to date first, and only those with no conflicts, unresolved review threads or failed checks.
+It needs a `dependabot-merge` environment that only `master` can deploy to, with a `DEPENDABOT_MERGE_TOKEN` secret: a fine-grained PAT for this repo with Contents, Pull requests, Workflows and Actions: read and write.
 The **Export Secrets** workflow backs up the Actions secrets `pyproject.toml` lists (not Dependabot secrets, which only Dependabot's runs get), encrypted to the SSH key that the `SECRETS_EXPORT_KEY` Actions variable names, as `<GitHub user>/SHA256:<fingerprint>` (`ssh-keygen -l` prints the fingerprint); CI fails without it on `master` and on this repo's own pull requests other than Dependabot's.
 
 [`AGENTS.md`](AGENTS.md) has more detail on the code's layout, CI and conventions.

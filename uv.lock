@@ -617,10 +617,10 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-django", specifier = ">=4.14.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "repoutils", specifier = ">=0.6.0" },
+    { name = "repoutils", specifier = ">=0.6.1" },
     { name = "ruff", specifier = ">=0.17.6" },
 ]
-repoutils = [{ name = "repoutils", specifier = ">=0.6.0" }]
+repoutils = [{ name = "repoutils", specifier = ">=0.6.1" }]
 screenshots = [{ name = "playwright", specifier = ">=1.65.2" }]
 
 [[package]]
@@ -946,11 +946,11 @@ wheels = [
 
 [[package]]
 name = "repoutils"
-version = "0.6.0"
+version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/9d/e3/aa296d7d4028460b4c9f014d155fe7883a848924aa8242350496e2660d8a/repoutils-0.6.0.tar.gz", hash = "sha256:7f0c55dfe8e8252dbe1444a47b9572f1d3027f3922878be7fdd4f4494aa73f62", size = 694915, upload-time = "2026-12-08T09:59:38.718Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3d/47/10b02643b319c19f5464c84aca7df5f09584ef1e92a2b6484eb16c1ec90c/repoutils-0.6.1.tar.gz", hash = "sha256:f7d37f10cdf1cf9c971d9d1005033481a6784ab3edb3c25bb5b0cd240197a190", size = 738121, upload-time = "2026-12-10T05:23:30.129Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/78/2eb64bf403c337946f6b1267329bd2bf2b7c73cf15f1266ae717a0af62ad/repoutils-0.6.0-py3-none-any.whl", hash = "sha256:dc6a78f6915508cb7d110c994a2daba7a8a4ec56df5db77742f8ad1a1319e36d", size = 354338, upload-time = "2026-12-08T09:59:37.247Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/23/b2a5a1e36cd6a9b527874ff9ce26f8189649a7f9df5fded99de8ff1ce1aa/repoutils-0.6.1-py3-none-any.whl", hash = "sha256:4ae265fbdad17a94cee2af47d60ddd653f44504f64ff5e25108a976295aed7eb", size = 375509, upload-time = "2026-12-10T05:23:28.831Z" },
 ]
 
 [[package]]
