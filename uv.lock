@@ -477,13 +477,13 @@ wheels = [
 
 [[package]]
 name = "jactionlint"
-version = "2.7.0"
+version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/02/1389a2407c1cb51396f43c9154ff8462c7659009625b724e9a128ad2812b/jactionlint-2.7.0-py3-none-macosx_10_9_x86_64.whl", hash = "sha256:9ebc1132fefdc28dc6ecf05dde809dac77a1e055e696db3e4f1c421b0e749775", size = 20172336, upload-time = "2026-11-28T10:53:58.271Z" },
-    { url = "https://files.pythonhosted.org/packages/8b/97/4e47a60c5d6996df646bc77763700d72308317a59594d32e0711aee7f6c8/jactionlint-2.7.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:9348a1d0136eea89ca0e1734a6301c36b421bb0b9a6fe00c26cb73addd0e3956", size = 18736135, upload-time = "2026-11-28T10:54:00.965Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/ba/3a2dda7d2549de65fc46c44ad1c0f2ced279aa208570ca499009d5f2796a/jactionlint-2.7.0-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:9cbd04dbeab05784cefe41550ff54386946dc86ca31dfb660069e48d20f0aa2b", size = 18291945, upload-time = "2026-11-28T10:54:03.345Z" },
-    { url = "https://files.pythonhosted.org/packages/45/d1/06b86fba7303828e6f2861609d0c9e039d0bd237094a021c371913fe6db6/jactionlint-2.7.0-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:3c53b2003837f7d8edef28a88b3f4c7dcf7e3a3007594c3451c11ca3d7b3a717", size = 19844327, upload-time = "2026-11-28T10:54:06.086Z" },
+    { url = "https://files.pythonhosted.org/packages/06/77/720df5b4cf7eb5bb9138904dae8227e32624ba0c597c445ea553b1f5485c/jactionlint-2.7.1-py3-none-macosx_10_9_x86_64.whl", hash = "sha256:4674f7a6607121954ed57534c7421eb31cb8165ac9a0acd8a594cd11244cc123", size = 20182386, upload-time = "2026-12-05T18:40:17.351Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/c2/80ebb3a26698b0432235bd8c5b73fddc3dcbe4d7cae2c6be0bc6b8fa4a46/jactionlint-2.7.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:9b0f6a48b444d4f7e9a8c6ee8746beeb6ddb321eb5480136ec740980ac0c5a87", size = 18737989, upload-time = "2026-12-05T18:40:19.466Z" },
+    { url = "https://files.pythonhosted.org/packages/01/5a/b60ebdef1ab32d3cdf8294f24981e5aadd7907999bf225271ef1bc06b824/jactionlint-2.7.1-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:f7ffc78a45a57c3dfa89f20a06cc018a620d9f48a423cdcc0c5bc1442967be79", size = 18293783, upload-time = "2026-12-05T18:40:21.639Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/ce/5b50ade53ef65f83ca44b8d4e6940638931192991fc61b271e20dd27e58f/jactionlint-2.7.1-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:12bc2a6343568b07fe6594f874006f3e6fc5edb23207e9dc8d66698963472279", size = 19854361, upload-time = "2026-12-05T18:40:23.66Z" },
 ]
 
 [[package]]
