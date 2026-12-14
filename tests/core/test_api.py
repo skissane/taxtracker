@@ -111,7 +111,13 @@ class ClientIPsAPITests(TempDirMixin, TestCase):
         self.assertEqual(ips(limit=2, offset=1), (4, ["198.51.100.2", "198.51.100.3"]))
 
     def test_bad_parameters(self) -> None:
-        for params in ({"seen_since": "2026-12-01T00:00:00"}, {"limit": 0}, {"limit": 1001}, {"offset": -1}):
+        for params in (
+            {"seen_since": "2026-12-01T00:00:00"},
+            {"limit": 0},
+            {"limit": 1001},
+            {"offset": -1},
+            {"offset": 2**63},
+        ):
             with self.subTest(params):
                 self.assertEqual(self._get(**params).status_code, 422)
 

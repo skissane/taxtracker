@@ -12,11 +12,16 @@ class APIDocsTests(TestCase):
         self.assertTrue(reverse("api:api-root").startswith(API_PATH_PREFIX))
 
     def test_docs_for_superusers_only(self) -> None:
+        for url in (reverse("api:openapi-view"), reverse("api:openapi-json")):
+            with self.subTest(url):
+                self.client.logout()
+                response = self.client.get(url)
+                login = f"{reverse('admin:login')}?next={url}"
+                self.assertRedirects(response, login, fetch_redirect_response=False)
+                staff = User.objects.get_or_create(username="staff", defaults={"is_staff": True})[0]
+                self.client.force_login(staff)
+                self.assertRedirects(self.client.get(url), login, fetch_redirect_response=False)
         docs = reverse("api:openapi-view")
-        response = self.client.get(docs)
-        self.assertRedirects(response, f"{reverse('admin:login')}?next={docs}", fetch_redirect_response=False)
-        self.client.force_login(User.objects.create_user("staff", "staff@example.com", "password", is_staff=True))
-        self.assertEqual(self.client.get(docs).status_code, 302)
         self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
         self.assertContains(self.client.get(docs), "swagger-ui")
         schema = self.client.get(reverse("api:openapi-json")).json()
