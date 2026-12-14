@@ -511,15 +511,16 @@ Logged in as a superuser, you can browse it, with its OpenAPI schema, at `/api/v
 
 Anything else, such as a script, authenticates with an API token, a JWT like the session's but for the API's own audience, sent as `Authorization: Bearer <token>`.
 Envoy accepts it only under `/api/`, and the app checks it against its record of tokens, so a token can be revoked; a token only works while its user is an active superuser.
-Create one with a name saying what it's for; it's printed once and not stored, so it can't be shown again:
+Create one from **Create API token** on the **API Tokens** page under Core in the admin, with a name saying what it's for; it's shown once and not stored, so it can't be shown again.
+Or create one from the command line, which prints it:
 
 ```bash
 ./flyssh.sh python manage.py api_token create --user admin --name laptop > api-token.txt
 curl -H "Authorization: Bearer $(cat api-token.txt)" https://<app>.fly.dev/api/v1/client-ips
 ```
 
-Tokens expire after a year unless `--days` says otherwise, and are read-only unless created with `--scope read-write` (which nothing needs yet).
-`api_token list` lists them, and `api_token revoke <id>` revokes one, as does the **API Tokens** page under Core in the admin.
+Tokens expire after a year unless you choose otherwise (`--days`), and are read-only unless created read-write (`--scope read-write`), which nothing needs yet.
+`api_token list` lists them, and `api_token revoke <id>` revokes one, as does the **API Tokens** page.
 
 ## Home screen app
 

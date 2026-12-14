@@ -12,7 +12,7 @@ scope and can be revoked. Envoy can't see that row, so it's Django that turns
 away a revoked token, or one whose scope doesn't allow the request.
 
 The token is shown once, when ``create_token`` makes it (the ``api_token``
-management command), and never stored.
+management command, or the admin's API token page), and never stored.
 """
 
 import datetime
@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 API_AUDIENCE = "lifetracker-api"
 # Envoy accepts API tokens only under this prefix (see envoy_config).
 API_PATH_PREFIX = "/api/"
+# How long a new token lasts unless asked otherwise.
+DEFAULT_DAYS = 365
 # Methods a read-only token may use.
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

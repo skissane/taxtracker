@@ -156,6 +156,7 @@ class APITokenCommandTests(TestCase):
 
 class APITokenAdminTests(TestCase):
     URL = reverse("admin:core_apitoken_changelist")
+    CREATE_URL = reverse("admin:core_apitoken_create")
 
     @override
     def setUp(self) -> None:
@@ -179,3 +180,29 @@ class APITokenAdminTests(TestCase):
         staff = User.objects.create_user("staff", "staff@example.com", "password", is_staff=True)
         self.client.force_login(staff)
         self.assertEqual(self.client.get(self.URL).status_code, 403)
+        self.assertEqual(self.client.get(self.CREATE_URL).status_code, 403)
+        self.assertEqual(self.client.post(self.CREATE_URL, {"name": "x", "scope": "read", "days": 1}).status_code, 403)
+        self.assertEqual(APIToken.objects.count(), 1)
+
+    def test_create(self) -> None:
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(self.URL), self.CREATE_URL)
+        response: TestResponse = self.client.get(self.CREATE_URL)
+        self.assertContains(response, 'value="365"')
+        response = self.client.post(self.CREATE_URL, {"name": "phone", "scope": "read-write", "days": 7})
+        self.assertIn("no-store", response["Cache-Control"])
+        row = APIToken.objects.get(name="phone")
+        self.assertEqual((row.user, row.scope), (self.user, "read-write"))
+        self.assertAlmostEqual(row.expires_at, _in(7), delta=datetime.timedelta(minutes=1))
+        token = response.context["token"]
+        self.assertContains(response, token)
+        self.assertContains(response, "it can't be shown again")
+        self.assertEqual(api_tokens.token_problem(token, "POST"), (row, None))
+
+    def test_create_invalid(self) -> None:
+        self.client.force_login(self.user)
+        response = self.client.post(self.CREATE_URL, {"name": "", "scope": "admin", "days": 0})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["token"])
+        self.assertEqual(set(response.context["form"].errors), {"name", "scope", "days"})
+        self.assertEqual(APIToken.objects.count(), 1)

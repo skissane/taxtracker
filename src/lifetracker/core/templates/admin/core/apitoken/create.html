@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+
+{% load i18n static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'core/admin_pages.css' %}">
+  <style>
+    .lt-token {
+      display: block;
+      padding: 10px;
+      word-break: break-all;
+      user-select: all;
+      font-family: var(--font-family-monospace);
+      background: var(--darkened-bg);
+    }
+  </style>
+{% endblock extrastyle %}
+{% block breadcrumbs %}
+  <ol class="breadcrumbs">
+    <li><a href="{% url 'admin:index' %}">{% trans "Home" %}</a></li>
+    <li><a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a></li>
+    <li><a href="{% url 'admin:core_apitoken_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+    <li aria-current="page">{{ title }}</li>
+  </ol>
+{% endblock breadcrumbs %}
+{% block content %}
+  {% if token %}
+    <p class="errornote">Copy this token now: it isn't stored, so it can't be shown again.</p>
+    <code class="lt-token">{{ token }}</code>
+    <div class="lt-info-box">
+      <table class="lt-table">
+        <tr>
+          <th class="lt-label">Name</th>
+          <td>{{ row.name }}</td>
+        </tr>
+        <tr>
+          <th class="lt-label">Scope</th>
+          <td>{{ row.get_scope_display }}</td>
+        </tr>
+        <tr>
+          <th class="lt-label">Expires</th>
+          <td>{{ row.expires_at }}</td>
+        </tr>
+      </table>
+    </div>
+    <p>
+      Send it as <code>Authorization: Bearer &lt;token&gt;</code> to anything under <code>/api/v1/</code>.
+      It works only while you're an active superuser, and until it expires or is revoked.
+    </p>
+    <p>
+      <a href="{% url 'admin:core_apitoken_changelist' %}">Back to the API tokens</a>
+    </p>
+  {% else %}
+    <p>A new token for the REST API, for your user. It's shown once, on the next page, and not stored.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="lt-info-box">
+        <table class="lt-table">
+          {{ form.as_table }}
+        </table>
+      </div>
+      <div class="submit-row">
+        <input type="submit" class="default" value="Create token">
+      </div>
+    </form>
+  {% endif %}
+{% endblock content %}

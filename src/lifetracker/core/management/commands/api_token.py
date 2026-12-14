@@ -16,8 +16,6 @@ from django.utils import timezone
 from lifetracker.core import api_tokens
 from lifetracker.core.models import APIToken
 
-DEFAULT_DAYS = 365
-
 
 class Command(BaseCommand):
     help = "Create, list or revoke REST API tokens."
@@ -35,7 +33,7 @@ class Command(BaseCommand):
             help="Default: %(default)s.",
         )
         create.add_argument(
-            "--days", type=int, default=DEFAULT_DAYS, help="Days until it expires (default: %(default)s)."
+            "--days", type=int, default=api_tokens.DEFAULT_DAYS, help="Days until it expires (default: %(default)s)."
         )
         subparsers.add_parser("list", help="List the tokens, newest first.")
         revoke = subparsers.add_parser("revoke", help="Revoke a token by its ID (from list).")
