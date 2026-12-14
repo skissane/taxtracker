@@ -6,6 +6,7 @@ from urllib.parse import quote
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import QuerySet
 from django.forms import BaseInlineFormSet, ModelForm
 from django.http import FileResponse, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
@@ -14,6 +15,7 @@ from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.timesince import timesince
 
+from lifetracker.core import api_tokens
 from lifetracker.core.attachments import database_storage_file_fields
 from lifetracker.core.backup import (
     CLOUD_BACKUP_ERRORS,
@@ -27,6 +29,7 @@ from lifetracker.core.backup import (
 )
 from lifetracker.core.models import (
     CLOUD_BACKUP_STATUS_PK,
+    APIToken,
     CloudBackupStatus,
     DBStoredFile,
     FileExtension,
@@ -417,3 +420,47 @@ class CloudBackupStatusAdmin(admin.ModelAdmin[CloudBackupStatus]):
             filename=filename,
             content_type="application/x-sqlite3",
         )
+
+
+# ---------------------------------------------------------------------------
+# REST API tokens
+# ---------------------------------------------------------------------------
+
+
+@admin.register(APIToken)
+class APITokenAdmin(admin.ModelAdmin[APIToken]):
+    """Superuser-only list of API tokens, which can revoke them.
+
+    Tokens are created with the ``api_token`` management command, which prints
+    the token; nothing here can show it, as it isn't stored.
+    """
+
+    list_display = ["name", "user", "scope", "created_at", "expires_at", "revoked_at"]
+    list_filter = ["scope"]
+    actions = ["revoke_selected"]
+
+    @override
+    def has_module_permission(self, request: HttpRequest) -> bool:
+        return request.user.is_active and request.user.is_superuser
+
+    @override
+    def has_view_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        return request.user.is_active and request.user.is_superuser
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        # Revoke instead, which keeps the record.
+        return False
+
+    @admin.action(description="Revoke selected API tokens", permissions=["view"])
+    def revoke_selected(self, request: HttpRequest, queryset: QuerySet[APIToken]) -> None:
+        revoked = sum(api_tokens.revoke(row) for row in queryset)
+        self.message_user(request, f"Revoked {revoked} token(s).", messages.SUCCESS)

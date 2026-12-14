@@ -450,6 +450,7 @@ Serve it over HTTPS through a proxy that sets `X-Forwarded-Proto: https`, so the
 In the Docker image (so on Fly.io too), an authenticating proxy, Envoy, sits in front of the app ([#176](https://github.com/skissane/taxtracker/issues/176)): it turns away any request that doesn't carry a valid token from the app, apart from the few that logging in needs and the health check, so even a page accidentally left open without login couldn't be reached.
 A browser without a valid token is redirected to the login page, which then sends it back to the page it asked for, as the app itself would; a request with an `Authorization` header gets a 401 instead.
 Envoy checks the token's signature, expiry, issuer and audience; it takes it from the cookie below or from an `Authorization: Bearer` header.
+Under `/api/` it also accepts [REST API](#rest-api) tokens, which have an audience of their own, and gives them a 403 anywhere else.
 Paths are normalised first (`..`, `.` and repeated slashes resolved, and requests with an encoded `/` or `\` rejected), so no spelling of a path gets past the check that its plain form wouldn't.
 `./run.sh` runs the app without Envoy.
 
@@ -498,6 +499,27 @@ To get the whole record as data, `client_ips_export` writes it as JSON Lines, on
 ```bash
 ./flyssh.sh python manage.py client_ips_export > client-ips.jsonl
 ```
+
+The [REST API](#rest-api) serves the same rows, a page at a time.
+
+## REST API
+
+The app has a read-only REST API at `/api/v1/` ([#46](https://github.com/skissane/taxtracker/issues/46)), built with [Django Ninja](https://django-ninja.dev/).
+For now it has the client IP record (`GET /api/v1/client-ips`, with `logged_in`, `seen_since`, `limit` and `offset`) and the financial years (`GET /api/v1/taxtracker/financial-years` and `.../financial-years/<year>`); more models are to follow.
+Each list endpoint returns `{"count": ..., "items": [...]}` in a stable order, a page at a time (`limit`, at most 1000, and `offset`).
+Logged in as a superuser, you can browse it, with its OpenAPI schema, at `/api/v1/docs`.
+
+Anything else, such as a script, authenticates with an API token, a JWT like the session's but for the API's own audience, sent as `Authorization: Bearer <token>`.
+Envoy accepts it only under `/api/`, and the app checks it against its record of tokens, so a token can be revoked; a token only works while its user is an active superuser.
+Create one with a name saying what it's for; it's printed once and not stored, so it can't be shown again:
+
+```bash
+./flyssh.sh python manage.py api_token create --user admin --name laptop > api-token.txt
+curl -H "Authorization: Bearer $(cat api-token.txt)" https://<app>.fly.dev/api/v1/client-ips
+```
+
+Tokens expire after a year unless `--days` says otherwise, and are read-only unless created with `--scope read-write` (which nothing needs yet).
+`api_token list` lists them, and `api_token revoke <id>` revokes one, as does the **API Tokens** page under Core in the admin.
 
 ## Home screen app
 

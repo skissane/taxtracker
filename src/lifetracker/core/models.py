@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import Any, override
 
+from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import Storage
@@ -306,3 +307,35 @@ class AppIcon(models.Model):
     @property
     def version(self) -> str:
         return self.sha256[:16]
+
+
+class APIToken(models.Model):
+    """A long-lived token for the REST API (see core/api_tokens.py).
+
+    The token itself, a JWT, is shown once when it's created and never stored:
+    this row records its ``jti``, so it can be revoked, and its scope, which
+    the JWT also carries but this row decides.
+    """
+
+    SCOPE_READ = "read"
+    SCOPE_READ_WRITE = "read-write"
+    SCOPE_CHOICES = [
+        (SCOPE_READ, "Read only"),
+        (SCOPE_READ_WRITE, "Read and write"),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="api_tokens")
+    name = models.CharField(max_length=100, help_text="What the token is for.")
+    jti = models.CharField(max_length=64, unique=True, editable=False)
+    scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, default=SCOPE_READ)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "API Token"
+
+    @override
+    def __str__(self) -> str:
+        return f"API token {self.name!r} for {self.user}"

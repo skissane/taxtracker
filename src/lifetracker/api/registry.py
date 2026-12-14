@@ -1,0 +1,69 @@
+"""What the REST API exposes of each model, decided model by model.
+
+Every concrete model, Django's own and installed packages' included, is in
+``MODELS``: either ``Exposed``, with its read schema and the fields that schema
+leaves out (each with why), or ``Excluded``, with why. ``SENSITIVE_FIELDS``
+names fields no schema may ever include. ``tests/api/test_registry.py`` fails
+on a model or field that's in neither (or in both), and on an exposed
+sensitive field, so a new model or field needs a deliberate API decision in
+the PR that adds it.
+
+A schema's field matches a model field by its name, or for a foreign key also
+its ``attname`` (``user_id``).
+"""
+
+import dataclasses
+from collections.abc import Mapping
+
+from ninja import Schema
+
+from lifetracker.taxtracker.api import FinancialYearOut
+
+
+@dataclasses.dataclass(frozen=True)
+class Exposed:
+    schema: type[Schema]
+    # Model fields the schema leaves out, each with why.
+    excluded_fields: Mapping[str, str] = dataclasses.field(default_factory=dict)
+
+
+@dataclasses.dataclass(frozen=True)
+class Excluded:
+    reason: str
+
+
+_NOT_YET = "Not exposed yet; the API is starting with a narrow slice (issue #46)."
+_DJANGO_INTERNAL = "Django's own bookkeeping, not the app's data."
+
+MODELS: Mapping[str, Exposed | Excluded] = {
+    "admin.LogEntry": Excluded(_DJANGO_INTERNAL),
+    "auth.Permission": Excluded(_DJANGO_INTERNAL),
+    "auth.Group": Excluded(_DJANGO_INTERNAL),
+    "auth.User": Excluded("Accounts are managed in the admin only."),
+    "contenttypes.ContentType": Excluded(_DJANGO_INTERNAL),
+    "sessions.Session": Excluded("Session data is a credential."),
+    "django_google_sso.GoogleSSOUser": Excluded("Accounts are managed in the admin only."),
+    "core.FileType": Excluded(_NOT_YET),
+    "core.MimeType": Excluded(_NOT_YET),
+    "core.FileExtension": Excluded(_NOT_YET),
+    "core.DBStoredFile": Excluded("File content is to be served through its attachment's endpoint, not raw."),
+    "core.CloudBackupStatus": Excluded(_NOT_YET),
+    "core.AppIcon": Excluded("Served publicly at /app-icon.png already."),
+    "core.APIToken": Excluded("Tokens are managed with the api_token command and the admin only."),
+    "taxtracker.FinancialYear": Exposed(FinancialYearOut),
+    "taxtracker.FinancialYearStatusHistory": Excluded(_NOT_YET),
+    "taxtracker.Item": Excluded(_NOT_YET),
+    "taxtracker.ReceivedDocument": Excluded(_NOT_YET),
+    "taxtracker.Attachment": Excluded(_NOT_YET),
+    "tasktracker.TaskType": Excluded(_NOT_YET),
+    "tasktracker.Task": Excluded(_NOT_YET),
+    "tasktracker.TaskAttachment": Excluded(_NOT_YET),
+}
+
+# Fields that must never be in a schema, whatever their model's entry says.
+SENSITIVE_FIELDS: Mapping[str, frozenset[str]] = {
+    "auth.User": frozenset({"password"}),
+    "sessions.Session": frozenset({"session_key", "session_data"}),
+    "django_google_sso.GoogleSSOUser": frozenset({"google_id"}),
+    "core.APIToken": frozenset({"jti"}),
+}

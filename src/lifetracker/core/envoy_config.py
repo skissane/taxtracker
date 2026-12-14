@@ -20,7 +20,7 @@ from typing import Any
 from django.conf import settings
 from django.urls import reverse
 
-from lifetracker.core import jwt_auth
+from lifetracker.core import api_tokens, jwt_auth
 from lifetracker.core.auth_whitelist import auth_whitelist
 
 # The name of jwt_authn's provider in the template.
@@ -34,17 +34,28 @@ def _method_header(method: str) -> dict[str, Any]:
 
 
 def jwt_rules() -> list[dict[str, Any]]:
-    """jwt_authn's rules: the whitelist, needing no JWT, then everything else.
+    """jwt_authn's rules: the whitelist, needing no JWT, then the REST API,
+    needing a JWT for a session or an API token (``api_tokens``), then
+    everything else, needing a session's JWT (the provider's own audience).
 
-    One rule per path and method, each matched exactly, so it's plain from the
-    config what each lets through. The last rule's ``prefix`` is the same as
-    the route's, so every request that reaches gunicorn matched some rule.
+    One whitelist rule per path and method, each matched exactly, so it's plain
+    from the config what each lets through. The last rule's ``prefix`` is the
+    same as the route's, so every request that reaches gunicorn matched some
+    rule. An API token anywhere else is a JWT for the wrong audience, so gets a
+    403.
     """
-    rules = []
+    rules: list[dict[str, Any]] = []
     for entry in auth_whitelist():
         match = {"prefix" if entry.prefix else "path": entry.path}
         for method in entry.methods:
             rules.append({"match": {**match, "headers": [_method_header(method)]}})
+    api_audiences = [jwt_auth.JWT_AUDIENCE, api_tokens.API_AUDIENCE]
+    rules.append(
+        {
+            "match": {"prefix": api_tokens.API_PATH_PREFIX},
+            "requires": {"provider_and_audiences": {"provider_name": JWT_PROVIDER, "audiences": api_audiences}},
+        }
+    )
     rules.append({"match": {"prefix": "/"}, "requires": {"provider_name": JWT_PROVIDER}})
     return rules
 
