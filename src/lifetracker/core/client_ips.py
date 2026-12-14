@@ -414,9 +414,23 @@ def recent_ips(connection: sqlite3.Connection, *, logged_in_only: bool = False, 
     return connection.execute(f"SELECT * FROM client_ip {where} ORDER BY last_seen DESC LIMIT ?", (limit,)).fetchall()
 
 
-def ip_count(connection: sqlite3.Connection, *, logged_in_only: bool = False) -> int:
-    where = "WHERE logged_in > 0" if logged_in_only else ""
-    return int(connection.execute(f"SELECT count(*) FROM client_ip {where}").fetchone()[0])
+def _where(*, logged_in_only: bool, seen_since: float | None) -> tuple[str, tuple[float, ...]]:
+    """A WHERE clause, and its parameters, for IPs with requests that had a
+    valid JWT (if ``logged_in_only``) and seen at or after ``seen_since`` (a
+    POSIX time, if given)."""
+    conditions = []
+    params: tuple[float, ...] = ()
+    if logged_in_only:
+        conditions.append("logged_in > 0")
+    if seen_since is not None:
+        conditions.append("last_seen >= ?")
+        params = (seen_since,)
+    return ("WHERE " + " AND ".join(conditions) if conditions else ""), params
+
+
+def ip_count(connection: sqlite3.Connection, *, logged_in_only: bool = False, seen_since: float | None = None) -> int:
+    where, params = _where(logged_in_only=logged_in_only, seen_since=seen_since)
+    return int(connection.execute(f"SELECT count(*) FROM client_ip {where}", params).fetchone()[0])
 
 
 # The client_ip columns holding POSIX times, which export_rows gives as ISO
@@ -432,13 +446,23 @@ def _iso_utc(posix_time: float) -> str:
     )
 
 
-def export_rows(connection: sqlite3.Connection, *, logged_in_only: bool = False) -> Iterable[dict[str, Any]]:
-    """Every IP's row (only those with a valid JWT if ``logged_in_only``),
-    first seen first, as a dict in the table's column order (so columns a
-    later schema adds come last), with times as ISO 8601 UTC strings and
-    missing values ``None``."""
-    where = "WHERE logged_in > 0" if logged_in_only else ""
-    cursor = connection.execute(f"SELECT * FROM client_ip {where} ORDER BY first_seen, ip")
+def export_rows(
+    connection: sqlite3.Connection,
+    *,
+    logged_in_only: bool = False,
+    seen_since: float | None = None,
+    limit: int = -1,
+    offset: int = 0,
+) -> Iterable[dict[str, Any]]:
+    """Every IP's row (only those with a valid JWT if ``logged_in_only``, and
+    seen at or after ``seen_since`` if given), first seen first, as a dict in
+    the table's column order (so columns a later schema adds come last), with
+    times as ISO 8601 UTC strings and missing values ``None``. ``limit`` and
+    ``offset`` pick a page of them (-1: no limit)."""
+    where, params = _where(logged_in_only=logged_in_only, seen_since=seen_since)
+    cursor = connection.execute(
+        f"SELECT * FROM client_ip {where} ORDER BY first_seen, ip LIMIT ? OFFSET ?", (*params, limit, offset)
+    )
     columns = [description[0] for description in cursor.description]
     for row in cursor:
         yield {

@@ -181,6 +181,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_google_sso",
+    # Only for its static files: Swagger UI for the REST API's docs.
+    "ninja",
     "lifetracker.core",
     "lifetracker.taxtracker",
     "lifetracker.tasktracker",

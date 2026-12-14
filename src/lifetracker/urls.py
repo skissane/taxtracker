@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from lifetracker.api.main import api
 from lifetracker.core.app_icon import app_icon
 from lifetracker.core.health import healthz
 from lifetracker.core.web_manifest import web_manifest
@@ -15,6 +16,9 @@ urlpatterns = [
         include("lifetracker.google_sso_urls"),
     ),
     path("admin/", admin.site.urls),
+    # The REST API (see api/main.py); core/api_tokens.py's API_PATH_PREFIX
+    # must match.
+    path("api/v1/", api.urls),
     # Unauthenticated, for CI's post-deploy check (see core/health.py).
     path("healthz/", healthz, name="healthz"),
     # Unauthenticated, as browsers fetch it without cookies (see

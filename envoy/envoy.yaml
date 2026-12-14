@@ -215,9 +215,8 @@ static_resources:
                               "lifetracker", "next", encoded
                             )
                           end
-                  # Checks the JWT from the cookie Django sets or, for a future
-                  # API or MCP client, an Authorization: Bearer header: its
-                  # Ed25519 signature against the public key Django writes
+                  # Checks the JWT from the cookie Django sets or an
+                  # Authorization: Bearer header: its Ed25519 signature against the public key Django writes
                   # (read once, at startup: Django only makes a new key when
                   # the old one is missing, which only happens before Envoy
                   # starts), its exp (with jwt_authn's default 60 seconds'
@@ -244,8 +243,16 @@ static_resources:
                       # The first rule whose match fits applies. The whitelist
                       # comes first, one rule per path and method, needing no
                       # JWT (one that's there isn't checked, so a stale cookie
-                      # can't keep anyone from the login page). The last rule
-                      # matches every path the route does, needing the JWT.
+                      # can't keep anyone from the login page). Then the REST
+                      # API's prefix, which also takes the API tokens'
+                      # audience (lifetracker/core/api_tokens.py; Django checks
+                      # those against its table too, for revocation and
+                      # scope). The last rule matches every path the route
+                      # does, needing a session's JWT, so an API token gets a
+                      # 403 anywhere else. One provider rather than one per
+                      # audience, as jwt_authn records why it turned a request
+                      # away (jwt_failure) for a missing token only when
+                      # there's just one.
                       rules: @JWT_RULES@
                   - name: envoy.filters.http.router
                     typed_config:

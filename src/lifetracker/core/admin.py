@@ -1,11 +1,15 @@
+import datetime
 import logging
 import mimetypes
 from typing import Any, override
 from urllib.parse import quote
 
+from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
+from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import QuerySet
 from django.forms import BaseInlineFormSet, ModelForm
 from django.http import FileResponse, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
@@ -14,6 +18,7 @@ from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.timesince import timesince
 
+from lifetracker.core import api_tokens
 from lifetracker.core.attachments import database_storage_file_fields
 from lifetracker.core.backup import (
     CLOUD_BACKUP_ERRORS,
@@ -27,6 +32,7 @@ from lifetracker.core.backup import (
 )
 from lifetracker.core.models import (
     CLOUD_BACKUP_STATUS_PK,
+    APIToken,
     CloudBackupStatus,
     DBStoredFile,
     FileExtension,
@@ -417,3 +423,91 @@ class CloudBackupStatusAdmin(admin.ModelAdmin[CloudBackupStatus]):
             filename=filename,
             content_type="application/x-sqlite3",
         )
+
+
+# ---------------------------------------------------------------------------
+# REST API tokens
+# ---------------------------------------------------------------------------
+
+
+class APITokenCreateForm(forms.Form):
+    name = forms.CharField(max_length=100, help_text="What the token is for, e.g. the machine or script using it.")
+    scope = forms.ChoiceField(
+        choices=APIToken.SCOPE_CHOICES,
+        initial=APIToken.SCOPE_READ,
+        help_text="The API is read-only for now, so nothing needs read and write yet.",
+    )
+    days = forms.IntegerField(
+        min_value=1, max_value=3650, initial=api_tokens.DEFAULT_DAYS, help_text="Days until it expires."
+    )
+
+
+@admin.register(APIToken)
+class APITokenAdmin(admin.ModelAdmin[APIToken]):
+    """Superuser-only list of API tokens, which can revoke them, with a page
+    that creates one (``create_view``).
+
+    The usual add page is off, as it has nowhere to show the new token, which
+    isn't stored: ``create_view`` shows it once, in the response to the POST
+    that made it, and never again.
+    """
+
+    change_list_template = "admin/core/apitoken/change_list.html"
+    list_display = ["name", "user", "scope", "created_at", "expires_at", "revoked_at"]
+    list_filter = ["scope"]
+    actions = ["revoke_selected"]
+
+    @override
+    def has_module_permission(self, request: HttpRequest) -> bool:
+        return request.user.is_active and request.user.is_superuser
+
+    @override
+    def has_view_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        return request.user.is_active and request.user.is_superuser
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(self, request: HttpRequest, obj: APIToken | None = None) -> bool:
+        # Revoke instead, which keeps the record.
+        return False
+
+    @override
+    def get_urls(self) -> list[URLPattern]:
+        create = path("create/", self.admin_site.admin_view(self.create_view), name="core_apitoken_create")
+        return [create, *super().get_urls()]
+
+    def create_view(self, request: HttpRequest) -> HttpResponse:
+        """A form for a new token for the logged-in superuser, which, once
+        posted, shows the token once."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        form = APITokenCreateForm(request.POST or None)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Create API token",
+            "opts": self.opts,
+            "form": form,
+            "token": None,
+        }
+        if request.method == "POST" and form.is_valid():
+            expires_at = timezone.now() + datetime.timedelta(days=form.cleaned_data["days"])
+            assert isinstance(request.user, User)  # a superuser, as admin_view checked
+            row, token = api_tokens.create_token(
+                request.user, form.cleaned_data["name"], scope=form.cleaned_data["scope"], expires_at=expires_at
+            )
+            context.update(title="API token created", row=row, token=token)
+        # admin_view's never_cache adds Cache-Control: no-store, so no cache
+        # keeps the token.
+        return render(request, "admin/core/apitoken/create.html", context)
+
+    @admin.action(description="Revoke selected API tokens", permissions=["view"])
+    def revoke_selected(self, request: HttpRequest, queryset: QuerySet[APIToken]) -> None:
+        revoked = sum(api_tokens.revoke(row) for row in queryset)
+        self.message_user(request, f"Revoked {revoked} token(s).", messages.SUCCESS)

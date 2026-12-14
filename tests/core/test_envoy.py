@@ -35,7 +35,7 @@ from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from lifetracker.core import client_ips, envoy_config, jwt_auth
+from lifetracker.core import api_tokens, client_ips, envoy_config, jwt_auth
 from lifetracker.core.auth_whitelist import auth_whitelist
 
 REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "manage.py").exists())
@@ -74,7 +74,7 @@ class EnvoyConfigRenderTests(SimpleTestCase):
             config = _render()
         self.assertIn(r'filename: "/keys/\"odd\".json"', config)
 
-    def test_rules_whitelist_each_path_and_method_then_require_the_jwt(self) -> None:
+    def test_rules_whitelist_each_path_and_method_then_the_api_then_require_the_jwt(self) -> None:
         rules = envoy_config.jwt_rules()
         expected = [(entry.path, entry.prefix, method) for entry in auth_whitelist() for method in entry.methods]
         self.assertEqual(
@@ -84,11 +84,23 @@ class EnvoyConfigRenderTests(SimpleTestCase):
                     "prefix" in rule["match"],
                     rule["match"]["headers"][0]["string_match"]["exact"],
                 )
-                for rule in rules[:-1]
+                for rule in rules[:-2]
             ],
             expected,
         )
-        self.assertTrue(all("requires" not in rule for rule in rules[:-1]))
+        self.assertTrue(all("requires" not in rule for rule in rules[:-2]))
+        self.assertEqual(
+            rules[-2],
+            {
+                "match": {"prefix": "/api/"},
+                "requires": {
+                    "provider_and_audiences": {
+                        "provider_name": envoy_config.JWT_PROVIDER,
+                        "audiences": ["lifetracker-web", "lifetracker-api"],
+                    }
+                },
+            },
+        )
         self.assertEqual(
             rules[-1],
             {
@@ -621,3 +633,74 @@ class EnvoyAuthTests(SimpleTestCase):
         # Without Fly-Client-IP, the peer's address.
         self.assertEqual(whitelisted.ip, "127.0.0.1")
         self.assertEqual((whitelisted.rejected, whitelisted.logged_in), (False, False))
+
+    def _api_token(self, **claims: Any) -> str:
+        """An API token's JWT, as ``api_tokens.create_token`` signs it, with
+        ``claims`` changed if given. Envoy doesn't see the token's row."""
+        with self.key_settings:
+            key, kid = jwt_auth.signing_key()
+        payload = {
+            "iss": jwt_auth.JWT_ISSUER,
+            "aud": api_tokens.API_AUDIENCE,
+            "sub": "1",
+            "jti": "jti",
+            "scope": "read",
+            "iat": timezone.now(),
+            "exp": timezone.now() + datetime.timedelta(hours=1),
+            **claims,
+        }
+        return jwt.encode(payload, key, algorithm=jwt_auth.JWT_ALGORITHM, headers={"kid": kid})
+
+    def test_api_takes_an_api_token_or_a_sessions_jwt(self) -> None:
+        path = api_tokens.API_PATH_PREFIX + "v1/client-ips"
+        self.assertPassedThrough("GET", path, headers={"Authorization": f"Bearer {self._api_token()}"})
+        self.assertPassedThrough("POST", path, headers={"Authorization": f"Bearer {self._api_token()}"}, body="")
+        self.assertPassedThrough("GET", path, token=self._token())
+        self.assertPassedThrough("GET", path, headers={"Authorization": f"Bearer {self._token()}"})
+        # With both, as from a logged-in browser trying a token.
+        self.assertPassedThrough(
+            "GET", path, token=self._token(), headers={"Authorization": f"Bearer {self._api_token()}"}
+        )
+        self.assertRedirectsToLogin("GET", path, path)
+
+    def test_api_rejects_invalid_api_tokens(self) -> None:
+        path = api_tokens.API_PATH_PREFIX + "v1/client-ips"
+        cases = {
+            "garbage": "not-a-jwt",
+            "expired": self._api_token(exp=timezone.now() - datetime.timedelta(minutes=2)),
+            "wrong issuer": self._api_token(iss="someone-else"),
+            "wrong key": jwt.encode(
+                jwt.decode(self._api_token(), options={"verify_signature": False}),
+                Ed25519PrivateKey.generate(),
+                algorithm=jwt_auth.JWT_ALGORITHM,
+            ),
+        }
+        for name, token in cases.items():
+            with self.subTest(name):
+                status, _, echoed = self._request("GET", path, headers={"Authorization": f"Bearer {token}"})
+                self.assertEqual(status, 401)
+                self.assertIsNone(echoed)
+        status, _, echoed = self._request(
+            "GET", path, headers={"Authorization": f"Bearer {self._api_token(aud='someone-else')}"}
+        )
+        self.assertEqual(status, 403)
+        self.assertIsNone(echoed)
+
+    def test_api_token_is_only_for_the_api(self) -> None:
+        for path in ("/admin/", "/", "/apix/", "/api"):
+            with self.subTest(path):
+                status, _, echoed = self._request("GET", path, headers={"Authorization": f"Bearer {self._api_token()}"})
+                self.assertEqual(status, 403)
+                self.assertIsNone(echoed)
+
+    def test_request_log_api_token(self) -> None:
+        user_agent = f"test-{uuid.uuid4().hex}"
+        path = api_tokens.API_PATH_PREFIX + "v1/client-ips"
+        headers = {"User-Agent": user_agent, "Authorization": f"Bearer {self._api_token(sub='7')}"}
+        self.assertPassedThrough("GET", path, headers=headers)
+        deadline = time.monotonic() + 20
+        while not (found := self._logged_requests(user_agent)):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.2)
+        [request] = found
+        self.assertEqual((request.rejected, request.logged_in), (False, True))
