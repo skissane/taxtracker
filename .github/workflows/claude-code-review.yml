@@ -180,7 +180,7 @@ jobs:
           hide-previous: "true"
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
-      # copies it to step-summaries/ for this artifact (see AGENTS.md).
+      # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
       - name: Upload the step summaries
         if: always()
         uses: actions/upload-artifact@v7.0.2

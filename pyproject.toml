@@ -30,7 +30,7 @@ build-backend = "hatchling.build"
 packages = ["src/lifetracker"]
 
 [dependency-groups]
-# Repository checks and CI helpers (see AGENTS.md). Its own group, so CI jobs
+# Repository checks and CI helpers (see docs/development/repoutils.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
 repoutils = ["repoutils>=0.6.4"]
@@ -52,7 +52,7 @@ screenshots = [
     "playwright>=1.66.0",
 ]
 
-# Settings for repoutils' commands (see AGENTS.md). The comment prefix keeps
+# Settings for repoutils' commands (see docs/development/repoutils.md). The comment prefix keeps
 # the markers the PR comments had before repoutils, e.g.
 # <!-- lifetracker-patch-coverage -->, so they're still found and edited.
 [tool.repoutils]
@@ -105,7 +105,7 @@ message = "please fix the type error instead, if you can"
 
 # The standard recipes (`just check-justfile`) taxtracker leaves out on
 # purpose: pyright, as mypy type-checks it, and prose-check from check until
-# AGENTS.md and README.md pass it.
+# AGENTS.md, README.md and docs/**/*.md pass it.
 [tool.repoutils.justfile]
 omit = ["pyright"]
 omit-dependencies = { check = ["prose-check"] }
@@ -139,7 +139,7 @@ environments.dependabot-merge = ["DEPENDABOT_MERGE_TOKEN"]
 actions = ["SECRETS_EXPORT_KEY"]
 
 # The GitHub settings below are what `just github-settings-check` checks and
-# `just github-settings-ensure` applies (see AGENTS.md's GitHub settings).
+# `just github-settings-ensure` applies (see docs/development/repoutils.md's GitHub settings).
 # Both need a token with administration access, which CI and Claude Code
 # sessions don't have, so the owner runs them.
 
