@@ -38,7 +38,7 @@ jobs:
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
         with:
-          uv-version: "0.13.5"
+          uv-version: "0.13.7"
           just-version: "1.58.0"
           sync: "true"
 
@@ -75,7 +75,7 @@ jobs:
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
         with:
-          uv-version: "0.13.5"
+          uv-version: "0.13.7"
           just-version: "1.58.0"
 
       - name: Check lockfile is up to date
@@ -152,7 +152,7 @@ jobs:
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
         with:
-          uv-version: "0.13.5"
+          uv-version: "0.13.7"
           just-version: "1.58.0"
           sync: "true"
 
@@ -244,7 +244,7 @@ jobs:
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
         with:
-          uv-version: "0.13.5"
+          uv-version: "0.13.7"
           just-version: "1.58.0"
 
       # No --with-deps: the runner image already has the system libraries
@@ -449,7 +449,7 @@ jobs:
       - name: Set up uv and just
         uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
         with:
-          uv-version: "0.13.5"
+          uv-version: "0.13.7"
           just-version: "1.58.0"
 
       - name: Download report
@@ -577,7 +577,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.13.5"
+          version: "0.13.7"
 
       # Dependabot's uv may write uv.lock in a newer format than ours, changing
       # lines unrelated to the bump, so this redoes its version changes with
@@ -745,7 +745,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.13.5"
+          version: "0.13.7"
 
       - name: Check the deployed app is healthy
         # flyctl deploy leaves a stopped Machine stopped, so this request may be
