@@ -49,7 +49,7 @@ dev = [
     "ruff>=0.17.6",
 ]
 screenshots = [
-    "playwright>=1.65.3",
+    "playwright>=1.66.0",
 ]
 
 # Settings for repoutils' commands (see AGENTS.md). The comment prefix keeps
