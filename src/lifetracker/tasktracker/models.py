@@ -151,7 +151,7 @@ class Task(TreeNodeMixin, models.Model):
     def linked_object_exists(self) -> bool:
         """Whether the linked object is still there; deleting it leaves the task's link dangling."""
         model = self.content_type.model_class() if self.content_type is not None else None
-        return model is not None and model._default_manager.filter(pk=self.object_id).exists()
+        return model is not None and model._base_manager.filter(pk=self.object_id).exists()
 
 
 class TaskAttachment(AttachmentAutofillMixin, models.Model):

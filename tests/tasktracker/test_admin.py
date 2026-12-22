@@ -120,6 +120,12 @@ class LinkedObjectAdminTests(TestCase):
         response = client.get(reverse("admin:tasktracker_task_change", args=[task.pk]))
         self.assertContains(response, reverse("admin:core_filetype_change", args=[self.file_type.pk]))
 
+    def test_add_page_shows_no_linked_object(self) -> None:
+        client = Client()
+        client.force_login(self.user)
+        response = client.get(reverse("admin:tasktracker_task_add"))
+        self.assertContains(response, "Linked object")
+
 
 class TaskAttachmentAdminFormTests(TestCase):
     def test_admin_uses_task_attachment_form(self) -> None:
