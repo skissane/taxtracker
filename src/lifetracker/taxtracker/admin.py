@@ -16,7 +16,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.response import TemplateResponse
 from django.urls import URLPattern, path, reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
 from lifetracker.core.archives import select_importable_files
 from lifetracker.core.attachments import extract_date_from_filename
@@ -38,6 +39,7 @@ from lifetracker.taxtracker.models import (
     ReceivedDocument,
 )
 from lifetracker.taxtracker.reassign import (
+    Reassignment,
     apply_reassignments,
     find_equivalent_item,
     item_path_signature,
@@ -127,11 +129,59 @@ def _extract_archive(
     return extracted, archive_skipped_names, False
 
 
+# Up to this many skipped names are listed in the warning itself; more go in a collapsed list.
+_MAX_INLINE_SKIPPED_NAMES = 3
+
+
 def _warn_skipped(request: HttpRequest, names: Iterable[str], reason: str) -> None:
-    """Add a warning listing the distinct *names* skipped for *reason*, if there are any."""
+    """Add a warning counting the distinct *names* skipped for *reason*, and listing them, if there are any."""
     unique_names = list(dict.fromkeys(names))
-    if unique_names:
-        messages.warning(request, f"Skipped {len(unique_names)} {reason}: {', '.join(unique_names)}.")
+    if not unique_names:
+        return
+    summary = f"Skipped {len(unique_names)} {reason}"
+    if len(unique_names) <= _MAX_INLINE_SKIPPED_NAMES:
+        messages.warning(request, f"{summary}: {', '.join(unique_names)}.")
+        return
+    # Message storage keeps a message's safe-string marking, so the HTML survives the redirect.
+    names_html = format_html_join(mark_safe("<br>"), "{}", ((name,) for name in unique_names))
+    messages.warning(
+        request, format_html("{}. <details><summary>Show names</summary>{}</details>", summary, names_html)
+    )
+
+
+def _reassign_initial_summary(attachment_count: int, rows: list[Reassignment]) -> dict[str, int]:
+    """Count an item's *attachment_count* attachments by whether, and where, they can be reassigned."""
+    movable_count = sum(1 for row in rows if row.movable)
+    return {
+        "total_attachments": attachment_count,
+        "correct_item_count": attachment_count - len(rows),
+        "unmovable_count": len(rows) - movable_count,
+        "movable_count": movable_count,
+    }
+
+
+def _stored_reassign_results(item: Item, statuses: dict[str, str]) -> list[Reassignment]:
+    """Rebuild a reassignment's results from its attachments' *statuses*, keyed by pk, after the redirect.
+
+    Moved attachments now belong to their target items, so they are looked up by pk, not on *item*.
+    """
+    status_by_pk = {int(pk): status for pk, status in statuses.items()}
+    attachments = Attachment.objects.filter(pk__in=status_by_pk).order_by("date", "title", "pk")
+    return [
+        dataclasses.replace(row, status=status_by_pk[row.attachment.pk])
+        for row in plan_reassignments(item, attachments)
+    ]
+
+
+def _reassign_result_summary(result_rows: list[Reassignment]) -> dict[str, int]:
+    """Count a reassignment's *result_rows* by their status."""
+    statuses = [row.status for row in result_rows]
+    return {
+        "total_out_of_year": len(result_rows),
+        "moved_count": statuses.count("Moved"),
+        "not_selected_count": statuses.count("Not selected"),
+        "unmovable_count": statuses.count("Unmovable"),
+    }
 
 
 def _import_into_item(item: Item, extracted: list[tuple[str, bytes]]) -> tuple[int, list[str]]:
@@ -418,25 +468,27 @@ class ItemAdmin(TreeAncestorsAdmin[Item]):
 
         attachments = list(item.attachments.all().order_by("date", "title", "pk"))
         rows = plan_reassignments(item, attachments)
-        movable_count = sum(1 for row in rows if row.movable)
-        initial_summary = {
-            "total_attachments": len(attachments),
-            "correct_item_count": len(attachments) - len(rows),
-            "unmovable_count": len(rows) - movable_count,
-            "movable_count": movable_count,
-        }
+        session_key = f"taxtracker_reassign_results_{item.pk}"
 
-        result_rows = []
-        result_summary = None
         if request.method == "POST":
+            # Post/redirect/get, so refreshing the results doesn't move attachments again.
             result_rows = apply_reassignments(rows, _posted_pks(request, "move_attachment_ids"))
-            statuses = [row.status for row in result_rows]
-            result_summary = {
-                "total_out_of_year": len(rows),
-                "moved_count": statuses.count("Moved"),
-                "not_selected_count": statuses.count("Not selected"),
-                "unmovable_count": statuses.count("Unmovable"),
+            request.session[session_key] = {
+                "initial_summary": _reassign_initial_summary(len(attachments), rows),
+                "statuses": {str(row.attachment.pk): row.status for row in result_rows},
             }
+            return redirect(request.path)
+
+        stored = request.session.pop(session_key, None)
+        if stored is None:
+            initial_summary = _reassign_initial_summary(len(attachments), rows)
+            result_rows = []
+            result_summary = None
+        else:
+            # The summary from before the move, as the moved attachments have now left this item.
+            initial_summary = stored["initial_summary"]
+            result_rows = _stored_reassign_results(item, stored["statuses"])
+            result_summary = _reassign_result_summary(result_rows)
 
         context = {
             **self.admin_site.each_context(request),
