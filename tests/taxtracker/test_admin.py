@@ -573,7 +573,7 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         # "²" is a digit to str.isdigit() but not to int().
         response = self.client.post(url, data={"move_attachment_ids": ["abc", "²", "-1", str(attachment.pk)]})
 
-        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(response, url)
         attachment.refresh_from_db()
         self.assertEqual(attachment.item_id, target.pk)
 
@@ -606,8 +606,9 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         response = self.client.post(
             url,
             data={"move_attachment_ids": [str(to_move.pk)]},
+            follow=True,
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(response, url)
 
         to_move.refresh_from_db()
         not_selected.refresh_from_db()
@@ -621,6 +622,16 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         self.assertContains(response, "Unmovable: 1")
         self.assertContains(response, "FY2025")
         self.assertContains(response, "FY2023")
+        # The summary from before the move, though to-move.pdf has since left this item.
+        self.assertContains(response, "Attachments movable: 2")
+        self.assertContains(response, f'<a href="{reverse("admin:taxtracker_attachment_change", args=[to_move.pk])}">')
+
+        # Refreshing shows the page afresh, without the results or moving anything again.
+        refreshed = self.client.get(url)
+        self.assertNotContains(refreshed, "Moved successfully")
+        self.assertContains(refreshed, "Attachments movable: 1")
+        self.assertContains(refreshed, f'value="{not_selected.pk}"')
+        self.assertNotContains(refreshed, f'value="{to_move.pk}"')
 
 
 class ChangelistQueryCountTests(AdminLoginMixin, TestCase):
@@ -907,6 +918,23 @@ class ImportArchiveViewTests(TestCase):
         self.assertContains(response, "Skipped 1 non-PDF, too large or unreadable file(s): ignored.txt")
         self.assertTrue(Attachment.objects.filter(item=self.item, file__endswith="/statement.pdf").exists())
         self.assertTrue(Attachment.objects.filter(item=self.item, file__endswith="/report.pdf").exists())
+
+    def test_post_zip_collapses_long_skipped_list(self) -> None:
+        names = ["a.txt", "b.txt", "c.txt", "<d>.txt"]
+        zip_bytes = _make_zip_archive([("report.pdf", PDF_MAGIC)] + [(name, b"text") for name in names])
+        upload = io.BytesIO(zip_bytes)
+        upload.name = "archive.zip"
+        response = self.client.post(
+            self._import_url(),
+            {"archive": upload},
+            follow=True,
+        )
+        self.assertContains(
+            response,
+            "Skipped 4 non-PDF, too large or unreadable file(s). <details><summary>Show names</summary>"
+            "a.txt<br>b.txt<br>c.txt<br>&lt;d&gt;.txt</details>",
+            html=False,
+        )
 
     def test_post_zip_allows_existing_filename_on_other_item(self) -> None:
         other_item = Item.objects.create(year=self.fy, title="Other Item", order=2)

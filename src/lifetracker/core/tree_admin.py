@@ -34,9 +34,12 @@ class TreeAncestorsAdmin[M: models.Model](admin.ModelAdmin[M]):
 
 
 class TreeParentListFilter(admin.RelatedFieldListFilter):
-    """A list filter on a tree node, such as `parent`, whose choices' ancestors load in one query per tree level.
+    """A list filter on a tree node, such as `parent`, offering only the nodes that some row refers to.
 
-    The default filter's choices each walk their ancestors, a query per level.
+    Listing every node, as the default filter does, makes the sidebar unwieldy as the tree grows,
+    when only the nodes with children can match anything.
+    The choices' ancestors load in one query per tree level, where the default filter's choices
+    each walk their ancestors, a query per level.
     """
 
     @override
@@ -44,7 +47,8 @@ class TreeParentListFilter(admin.RelatedFieldListFilter):
         self, field: RelatedField[Any, Any], request: HttpRequest, model_admin: admin.ModelAdmin[Any]
     ) -> list[tuple[str, str | StrPromise]]:
         node_model: Any = field.related_model
-        nodes = node_model._default_manager.all()
+        referenced_pks = model_admin.get_queryset(request).values(f"{self.field_path}__pk")
+        nodes = node_model._default_manager.filter(pk__in=referenced_pks)
         if node_model.str_select_related:
             nodes = nodes.select_related(*node_model.str_select_related)
         if ordering := self.field_admin_ordering(field, request, model_admin):

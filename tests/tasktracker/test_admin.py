@@ -182,11 +182,13 @@ class ChangelistQueryCountTests(TestCase):
         self.assertContains(response, "Root &gt; D parent &gt; D")
         self.assertEqual(get_query_count(self.client, url), before)
 
-    def test_parent_filter_follows_admin_ordering(self) -> None:
+    def test_parent_filter_lists_only_parents_in_admin_ordering(self) -> None:
         self._add_leaf("A")
+        self._add_leaf("B")
         url = reverse("admin:tasktracker_task_changelist")
         with mock.patch.object(TaskAdmin, "ordering", ("-title",)):
             response = self.client.get(url)
         parent_filter = next(f for f in response.context["cl"].filter_specs if isinstance(f, TreeParentListFilter))
         choices = [str(title) for _, title in parent_filter.lookup_choices]
-        self.assertEqual(choices, ["Root", "Root > A parent", "Root > A parent > A"])
+        # The leaves, A and B, are no row's parent, so filtering on them could match nothing.
+        self.assertEqual(choices, ["Root", "Root > B parent", "Root > A parent"])
