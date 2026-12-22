@@ -71,7 +71,8 @@ class LinkedObjectAdminTests(TestCase):
         db_field = model._meta.get_field(name)
         assert isinstance(db_field, ForeignKey)
         field = model_admin.formfield_for_foreignkey(db_field, self.request)
-        assert field is not None and field.queryset is not None
+        assert field is not None
+        assert field.queryset is not None
         return list(field.queryset)
 
     def test_task_content_types_limited_to_task_types_models(self) -> None:
