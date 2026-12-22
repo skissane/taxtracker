@@ -91,8 +91,10 @@ Both ZIPs are built in a `SpooledTemporaryFile` (in memory up to `ZIP_SPOOL_MAX_
 - **Import archive** (`<pk>/import-archive/`) — uploads a `.har` (Fidelity) or `.zip` file and creates `Attachment` records for each extracted PDF.
   Skips a PDF whose filename is already attached to that item (not to any other item).
   `ReceivedDocumentAdmin`'s import, which picks each PDF's FY from its filename's year prefix, likewise skips only names already attached to a received document of that FY.
+  Both imports warn with a count for each reason files were skipped, naming up to three files in the warning and putting longer lists in a collapsed `<details>` (`_warn_skipped`).
 - **Reassign attachments** (`<pk>/reassign-attachments/`) — detects attachments whose `date` is outside the item's FY and offers to move them to the equivalent item in the correct FY (matched by title/order path signature).
   The matching, planning and moving are in `taxtracker/reassign.py`, which the Prev/Next Year links below also use.
+  Moving follows post/redirect/get: the POST stores the summary from before the move and each attachment's result in the session, and the next GET shows them once, so refreshing the results doesn't resubmit the form.
 - Prev/Next Year navigation links on the change form (matched by path signature).
 
 ## ZIP export rules
