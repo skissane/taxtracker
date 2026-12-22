@@ -164,16 +164,18 @@ def _unique_folder_paths(items: Sequence[Item]) -> tuple[dict[int, str], default
 
 
 def _copy_attachment(attachment: Attachment, zf: zipfile.ZipFile | None, entry_path: str) -> bool:
-    """Copy *attachment*'s file into *zf* as *entry_path*, or without *zf* just check it opens.
+    """Copy *attachment*'s file into *zf* as *entry_path*, or without *zf* just check it exists.
 
     Returns False if the file is missing or its stored blob reference is invalid or corrupt.
     """
+    if zf is None:
+        if not (name := attachment.file.name):
+            return False
+        # exists() checks for the blob without reading it, which open() would.
+        return attachment.file.storage.exists(name)
     try:
-        if zf is not None:
-            with attachment.file.open("rb") as fh, zf.open(entry_path, "w") as dest:
-                shutil.copyfileobj(fh, dest)
-        else:
-            attachment.file.open("rb").close()
+        with attachment.file.open("rb") as fh, zf.open(entry_path, "w") as dest:
+            shutil.copyfileobj(fh, dest)
     except OSError, DBStoredFile.DoesNotExist, ValueError:
         return False
     return True

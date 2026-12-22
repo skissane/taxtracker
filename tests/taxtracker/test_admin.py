@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from lifetracker.taxtracker.admin import _attachment_date_warning
 from lifetracker.taxtracker.models import Attachment, FinancialYear, Item, ReceivedDocument
+from tests.core.query_count import get_query_count
 from tests.taxtracker.test_archives import PDF_MAGIC, _make_fidelity_har, _make_zip_archive
 
 
@@ -620,6 +621,35 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         self.assertContains(response, "Unmovable: 1")
         self.assertContains(response, "FY2025")
         self.assertContains(response, "FY2023")
+
+
+class ChangelistQueryCountTests(AdminLoginMixin, TestCase):
+    """Changelists showing items cost the same queries however many rows they have."""
+
+    def _add_leaf(self, title: str) -> Item:
+        middle = Item.objects.create(year=self.fy, parent=self.item, title=f"{title} parent", order=1)
+        return Item.objects.create(year=self.fy, parent=middle, title=title, order=1)
+
+    def _add_attachment(self, title: str) -> None:
+        Attachment.objects.create(item=self._add_leaf(title), title=title, file=ContentFile(b"x", name="x.pdf"))
+
+    def test_item_changelist(self) -> None:
+        url = reverse("admin:taxtracker_item_changelist")
+        self._add_leaf("A")
+        before = get_query_count(self.client, url)
+        for title in "BCD":
+            self._add_leaf(title)
+        self.assertEqual(get_query_count(self.client, url), before)
+
+    def test_attachment_changelist(self) -> None:
+        url = reverse("admin:taxtracker_attachment_changelist")
+        self._add_attachment("A")
+        before = get_query_count(self.client, url)
+        for title in "BCD":
+            self._add_attachment(title)
+        response = self.client.get(url)
+        self.assertContains(response, "FY2024 &gt; Test Item &gt; D parent &gt; D")
+        self.assertEqual(get_query_count(self.client, url), before)
 
 
 class ItemChildInlineTests(TestCase):

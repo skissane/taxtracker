@@ -196,6 +196,8 @@ class Item(TreeNodeMixin, models.Model):
         help_text="Order among siblings (lower numbers appear first).",
     )
 
+    str_select_related = ("year",)
+
     class Meta:
         ordering = ["order", "title"]
         verbose_name = "Item"
@@ -205,15 +207,22 @@ class Item(TreeNodeMixin, models.Model):
     def __str__(self) -> str:
         return f"{self.year} > {self.tree_path_str()}"
 
+    # (parent_id, year_id) as _inherit_parent_year() last left them, so that
+    # save() after full_clean() doesn't fetch the parent's year again.
+    _year_inherited_from: tuple[Any, Any] | None = None
+
+    def _inherit_parent_year(self) -> None:
+        """Enforce year inheritance: child items always share their parent's year."""
+        if self.parent_id is None or (self.parent_id, self.year_id) == self._year_inherited_from:
+            return
+        parent_year_id = Item.objects.filter(pk=self.parent_id).values_list("year_id", flat=True).first()
+        if parent_year_id is not None:
+            self.year_id = parent_year_id
+            self._year_inherited_from = (self.parent_id, self.year_id)
+
     @override
     def clean(self) -> None:
-        if self.parent_id is not None:
-            # Enforce year inheritance: child items always share their parent's year.
-            try:
-                parent = Item.objects.only("year_id").get(pk=self.parent_id)
-                self.year_id = parent.year_id
-            except Item.DoesNotExist:
-                pass
+        self._inherit_parent_year()
         self.check_parent_cycle()
 
     @override
@@ -231,11 +240,9 @@ class Item(TreeNodeMixin, models.Model):
 
         # Enforce year inheritance at the ORM level too, so direct saves (shell,
         # fixtures, scripts) also respect the invariant without requiring full_clean().
-        if self.parent_id is not None:
-            try:
-                self.year_id = Item.objects.only("year_id").get(pk=self.parent_id).year_id
-            except Item.DoesNotExist:
-                pass
+        self._inherit_parent_year()
+        # Only reuse clean()'s lookup for this save: the parent's year may change before the next one.
+        self._year_inherited_from = None
         super().save(*args, **kwargs)
 
         if old_year_id is not None and self.year_id != old_year_id:
