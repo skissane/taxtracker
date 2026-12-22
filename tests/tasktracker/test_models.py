@@ -150,6 +150,42 @@ class TaskModelTests(TestCase):
         )
         task.full_clean()
 
+    def test_missing_linked_object_rejected(self) -> None:
+        task = Task(
+            title="Dangling link",
+            task_type=self.typed_task_type,
+            content_type=self.file_type_content_type,
+            object_id=self.file_type.pk + 1000,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            task.full_clean()
+        self.assertEqual(
+            ctx.exception.message_dict["object_id"],
+            [f"There is no File Type with id {self.file_type.pk + 1000}. Fix or clear the link."],
+        )
+
+    def test_linked_object_exists_after_and_before_target_deleted(self) -> None:
+        task = Task.objects.create(
+            title="Has link",
+            task_type=self.typed_task_type,
+            content_type=self.file_type_content_type,
+            object_id=self.file_type.pk,
+        )
+        self.assertTrue(task.linked_object_exists())
+        self.file_type.delete()
+        self.assertFalse(task.linked_object_exists())
+
+    def test_linked_object_exists_false_for_stale_content_type(self) -> None:
+        stale = ContentType.objects.create(app_label="gone", model="removed")
+        task_type = TaskType.objects.create(name="Stale", content_type=stale)
+        task = Task(title="Stale link", task_type=task_type, content_type=stale, object_id=1)
+        self.assertFalse(task.linked_object_exists())
+        with self.assertRaises(ValidationError):
+            task.full_clean()
+
+    def test_linked_object_exists_false_without_link(self) -> None:
+        self.assertFalse(self.root.linked_object_exists())
+
     def test_blank_content_type_allowed_when_task_type_has_one(self) -> None:
         task = Task(title="Optional link", task_type=self.typed_task_type)
         task.full_clean()

@@ -1,7 +1,14 @@
-from typing import override
+from typing import Any, override
 
+from django.apps import apps
 from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
+from django.db import models
+from django.db.models import Q
+from django.forms import ModelChoiceField
 from django.http import HttpRequest
+from django.urls import NoReverseMatch, reverse
+from django.utils.html import format_html
 
 from lifetracker.core.tree_admin import TreeAncestorsAdmin, TreeParentListFilter
 from lifetracker.tasktracker.forms import TaskAttachmentForm
@@ -41,7 +48,46 @@ class TaskAdmin(TreeAncestorsAdmin[Task]):
         "task_type",
         "content_type",
         "object_id",
+        "linked_object_display",
     )
+    readonly_fields = ("linked_object_display",)
+
+    @override
+    def formfield_for_foreignkey(
+        self, db_field: models.ForeignKey[Any, Any], request: HttpRequest, **kwargs: Any
+    ) -> ModelChoiceField[Any] | None:
+        if db_field.name == "content_type":
+            kwargs["queryset"] = ContentType.objects.filter(task_types__isnull=False).distinct()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    @admin.display(description="Linked object")
+    def linked_object_display(self, obj: Task) -> str:
+        content_type = obj.content_type
+        if content_type is None or obj.object_id is None:
+            return "-"
+        if not obj.linked_object_exists():
+            return f"(missing: {content_type.name} {obj.object_id})"
+        linked = obj.linked_object
+        try:
+            url = reverse(f"admin:{content_type.app_label}_{content_type.model}_change", args=[obj.object_id])
+        except NoReverseMatch:
+            return str(linked)
+        return format_html('<a href="{}">{}</a>', url, linked)
+
+
+def _task_type_content_types() -> models.QuerySet[ContentType]:
+    """This project's own models, leaving out Django's (sessions, permissions, log entries, …).
+
+    Content types some task type already uses stay too, so an existing task type still validates when saved.
+    """
+    own_models = [
+        model
+        for config in apps.get_app_configs()
+        if config.name.startswith("lifetracker.")
+        for model in config.get_models()
+    ]
+    own_ids = [content_type.pk for content_type in ContentType.objects.get_for_models(*own_models).values()]
+    return ContentType.objects.filter(Q(pk__in=own_ids) | Q(task_types__isnull=False)).distinct()
 
 
 @admin.register(TaskType)
@@ -49,6 +95,14 @@ class TaskTypeAdmin(admin.ModelAdmin[TaskType]):
     list_display = ("name", "content_type")
     list_filter = ("content_type",)
     search_fields = ("name",)
+
+    @override
+    def formfield_for_foreignkey(
+        self, db_field: models.ForeignKey[Any, Any], request: HttpRequest, **kwargs: Any
+    ) -> ModelChoiceField[Any] | None:
+        if db_field.name == "content_type":
+            kwargs["queryset"] = _task_type_content_types()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @override
     def get_readonly_fields(self, request: HttpRequest, obj: TaskType | None = None) -> list[str] | tuple[str, ...]:
