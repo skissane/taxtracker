@@ -4,6 +4,7 @@
 ForeignKey, a `title` and a `status` using `TreeNodeMixin.STATUS_CHOICES`.
 """
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
@@ -20,6 +21,9 @@ class TreeNodeMixin:
         parent_id: Any
         parent: Any
         _default_manager: Any
+
+    # Foreign keys that __str__ follows besides `parent`, for querysets to select_related.
+    str_select_related: tuple[str, ...] = ()
 
     STATUS_PENDING = "pending"
     STATUS_DONE = "done"
@@ -81,3 +85,42 @@ class TreeNodeMixin:
                 raise ValidationError({"parent": "Setting this parent would create a circular reference."})
             visited.add(current_id)
             current_id = manager.filter(pk=current_id).values_list("parent_id", flat=True).first()
+
+
+def prefetch_ancestors(nodes: Iterable[TreeNodeMixin | None]) -> None:
+    """Load the ancestors of *nodes* with one query per tree level, however many nodes there are.
+
+    Caches each node's `parent` (and each ancestor's), so `ancestor_titles()`
+    and `__str__` then walk the chain without queries.
+    `None`s in *nodes* are skipped, so callers can pass a nullable foreign key.
+    Stops at a parent cycle.
+    """
+    pending: list[Any] = [node for node in nodes if node is not None]
+    if not pending:
+        return
+    model = type(pending[0])
+    parent_field = model._meta.get_field("parent")
+    # pk -> instance, so a parent shared by several nodes is loaded only once.
+    loaded: dict[Any, Any] = {node.pk: node for node in pending}
+    visited: set[int] = set()
+    while pending:
+        missing = {
+            node.parent_id
+            for node in pending
+            if node.parent_id is not None and node.parent_id not in loaded and not parent_field.is_cached(node)
+        }
+        if missing:
+            loaded.update(model._default_manager.in_bulk(missing))
+        next_level = []
+        for node in pending:
+            if id(node) in visited or node.parent_id is None:
+                continue
+            visited.add(id(node))
+            if parent_field.is_cached(node):
+                parent = parent_field.get_cached_value(node)
+            else:
+                parent = loaded[node.parent_id]
+                parent_field.set_cached_value(node, parent)
+            loaded.setdefault(parent.pk, parent)
+            next_level.append(parent)
+        pending = next_level

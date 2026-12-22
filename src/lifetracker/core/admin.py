@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import QuerySet
+from django.db.models import OuterRef, QuerySet, Subquery
 from django.forms import BaseInlineFormSet, ModelForm
 from django.http import FileResponse, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
@@ -141,15 +141,29 @@ class FileTypeAdmin(admin.ModelAdmin[FileType]):
     search_fields = ("short_name", "full_name")
     inlines = [MimeTypeInline, FileExtensionInline]
 
-    @admin.display(description="Primary MIME Type")
-    def primary_mime_type(self, obj: FileType) -> str:
-        mt = obj.mime_types.filter(is_primary=True).first()
-        return mt.mime_type if mt else "—"
+    @override
+    def get_queryset(self, request: HttpRequest) -> QuerySet[FileType]:
+        # Annotated, so the changelist's primary columns cost no query per row.
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(
+                primary_mime_type=Subquery(
+                    MimeType.objects.filter(file_type=OuterRef("pk"), is_primary=True).values("mime_type")[:1]
+                ),
+                primary_extension=Subquery(
+                    FileExtension.objects.filter(file_type=OuterRef("pk"), is_primary=True).values("extension")[:1]
+                ),
+            )
+        )
 
-    @admin.display(description="Primary Extension")
+    @admin.display(description="Primary MIME Type", ordering="primary_mime_type")
+    def primary_mime_type(self, obj: FileType) -> str:
+        return getattr(obj, "primary_mime_type", None) or "—"
+
+    @admin.display(description="Primary Extension", ordering="primary_extension")
     def primary_extension(self, obj: FileType) -> str:
-        ext = obj.file_extensions.filter(is_primary=True).first()
-        return ext.extension if ext else "—"
+        return getattr(obj, "primary_extension", None) or "—"
 
 
 @admin.register(MimeType)

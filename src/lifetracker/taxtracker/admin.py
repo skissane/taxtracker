@@ -20,6 +20,7 @@ from django.utils.html import format_html
 
 from lifetracker.core.archives import select_importable_files
 from lifetracker.core.attachments import extract_date_from_filename
+from lifetracker.core.tree_admin import TreeAncestorsAdmin, TreeParentListFilter
 from lifetracker.taxtracker.archives import (
     UnsupportedArchiveError,
     extract_from_archive_with_skips,
@@ -260,11 +261,12 @@ class ChildItemInline(admin.TabularInline[Item, Item]):
 
 
 @admin.register(Item)
-class ItemAdmin(admin.ModelAdmin[Item]):
+class ItemAdmin(TreeAncestorsAdmin[Item]):
     list_display = ("title", "year_link", "parent", "status", "order")
-    list_filter = ("year", "status", "parent")
+    list_filter = ("year", "status", ("parent", TreeParentListFilter))
     search_fields = ("title", "notes")
-    list_select_related = ("year", "parent")
+    list_select_related = ("year", "parent", "parent__year")
+    tree_node_attr = "parent"
     inlines = [ChildItemInline, AttachmentInline]
     fields = ("year", "parent", "order", "title", "status", "notes")
 
@@ -295,7 +297,8 @@ class ItemAdmin(admin.ModelAdmin[Item]):
 
     @override
     def get_queryset(self, request: HttpRequest) -> QuerySet[Item]:
-        return super().get_queryset(request).select_related("year", "parent")
+        # As this selects related rows, the changelist ignores list_select_related.
+        return super().get_queryset(request).select_related("year", "parent", "parent__year")
 
     @override
     def get_fields(self, request: HttpRequest, obj: Any = None) -> list[str | list[str] | tuple[str, ...] | tuple[()]]:
@@ -454,7 +457,7 @@ class ItemAdmin(admin.ModelAdmin[Item]):
 
 
 @admin.register(Attachment)
-class AttachmentAdmin(admin.ModelAdmin[Attachment]):
+class AttachmentAdmin(TreeAncestorsAdmin[Attachment]):
     form = AttachmentForm
     list_display = (
         "title",
@@ -480,6 +483,7 @@ class AttachmentAdmin(admin.ModelAdmin[Attachment]):
         "received_document__year",
         "file_type",
     )
+    tree_node_attr = "item"
     autocomplete_fields = ("file_type",)
     readonly_fields = ("date_warning",)
     fieldsets = (

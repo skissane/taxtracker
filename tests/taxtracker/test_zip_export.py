@@ -9,7 +9,7 @@ from django.core.files.base import ContentFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from lifetracker.core.models import DBStoredFile, FileType
+from lifetracker.core.models import DatabaseStorage, DBStoredFile, FileType
 from lifetracker.taxtracker.models import Attachment, FinancialYear, Item
 from lifetracker.taxtracker.zip_export import _folder_path, adjust_notes_headings, build_fy_index_md
 from tests.taxtracker.test_admin import AdminLoginMixin
@@ -138,6 +138,16 @@ class BuildFyIndexMdTests(TestCase):
         DBStoredFile.objects.filter(pk=stored_pk).delete()
         index = build_fy_index_md(self.fy)
         self.assertIn("- **Gone** [MISSING]\n", index)
+
+    def test_checks_stored_file_exists_without_reading_it(self) -> None:
+        Attachment.objects.create(item=self.item, title="Kept", file=ContentFile(b"data", name="kept.pdf"))
+        with mock.patch.object(DatabaseStorage, "_open", side_effect=AssertionError("read the blob")):
+            index = build_fy_index_md(self.fy)
+        self.assertIn("- **Kept** → `Income/kept.pdf`\n", index)
+
+    def test_marks_attachment_without_file(self) -> None:
+        Attachment.objects.create(item=self.item, title="Empty")
+        self.assertIn("- **Empty** [MISSING]\n", build_fy_index_md(self.fy))
 
     def test_folder_path_of_child_item(self) -> None:
         child = Item.objects.create(year=self.fy, parent=self.item, title="Pay slips", order=1)

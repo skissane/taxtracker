@@ -14,6 +14,7 @@ from lifetracker.core.models import DBStoredFile, FileExtension, FileType, MimeT
 if typing.TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestResponse
 from lifetracker.taxtracker.models import Attachment, FinancialYear, Item, ReceivedDocument
+from tests.core.query_count import get_query_count
 
 
 class FileTypePrimaryValidationTests(TestCase):
@@ -435,6 +436,19 @@ class FileTypeAdminDisplayTests(TestCase):
         response = self.client.get(reverse("admin:core_filetype_changelist"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "—")  # em dash placeholder
+
+    def test_changelist_queries_dont_grow_with_rows(self) -> None:
+        url = reverse("admin:core_filetype_changelist")
+        self._file_type("A")
+        one_row = get_query_count(self.client, url)
+        for name in "BCD":
+            self._file_type(name)
+        self.assertEqual(get_query_count(self.client, url), one_row)
+
+    def _file_type(self, name: str) -> None:
+        ft = FileType.objects.create(short_name=name, full_name=name)
+        MimeType.objects.create(file_type=ft, mime_type=f"application/x-{name}", is_primary=True)
+        FileExtension.objects.create(file_type=ft, extension=name.lower(), is_primary=True)
 
 
 class DBStoredFileAdminPermissionTests(TestCase):

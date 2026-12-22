@@ -252,6 +252,31 @@ class ItemYearInheritanceTests(TestCase):
         child.refresh_from_db()
         self.assertEqual(child.year_id, self.fy2024.pk)
 
+    def test_save_after_clean_reuses_parents_year(self) -> None:
+        child = Item(year=self.fy2025, parent=self.parent, title="Child", order=1)
+        child.clean()
+        with self.assertNumQueries(1):  # Just the INSERT.
+            child.save()
+        child.refresh_from_db()
+        self.assertEqual(child.year_id, self.fy2024.pk)
+
+    def test_save_after_clean_rechecks_year_changed_since(self) -> None:
+        child = Item(year=self.fy2024, parent=self.parent, title="Child", order=1)
+        child.clean()
+        child.year = self.fy2025
+        child.save()
+        child.refresh_from_db()
+        self.assertEqual(child.year_id, self.fy2024.pk)
+
+    def test_second_save_fetches_parents_year_again(self) -> None:
+        child = Item(year=self.fy2024, parent=self.parent, title="Child", order=1)
+        child.clean()
+        child.save()
+        Item.objects.filter(pk=self.parent.pk).update(year=self.fy2025)
+        child.save()
+        child.refresh_from_db()
+        self.assertEqual(child.year_id, self.fy2025.pk)
+
     def test_root_item_year_not_affected(self) -> None:
         """Items without a parent keep whatever year is assigned."""
         root = Item.objects.create(year=self.fy2025, title="Root2", order=2)

@@ -3,6 +3,7 @@ from typing import override
 from django.contrib import admin
 from django.http import HttpRequest
 
+from lifetracker.core.tree_admin import TreeAncestorsAdmin, TreeParentListFilter
 from lifetracker.tasktracker.forms import TaskAttachmentForm
 from lifetracker.tasktracker.models import Task, TaskAttachment, TaskType
 
@@ -24,11 +25,12 @@ class TaskAttachmentInline(admin.TabularInline[TaskAttachment, Task]):
 
 
 @admin.register(Task)
-class TaskAdmin(admin.ModelAdmin[Task]):
+class TaskAdmin(TreeAncestorsAdmin[Task]):
     list_display = ("title", "parent", "status", "task_type", "order")
-    list_filter = ("status", "task_type", "parent")
+    list_filter = ("status", "task_type", ("parent", TreeParentListFilter))
     search_fields = ("title", "notes")
     list_select_related = ("parent", "task_type")
+    tree_node_attr = "parent"
     inlines = [ChildTaskInline, TaskAttachmentInline]
     fields = (
         "parent",
@@ -63,10 +65,12 @@ class TaskTypeAdmin(admin.ModelAdmin[TaskType]):
 
 
 @admin.register(TaskAttachment)
-class TaskAttachmentAdmin(admin.ModelAdmin[TaskAttachment]):
+class TaskAttachmentAdmin(TreeAncestorsAdmin[TaskAttachment]):
     form = TaskAttachmentForm
     list_display = ("title", "date", "task", "file_type", "file")
     list_filter = ("file_type",)
+    list_select_related = ("task", "file_type")
+    tree_node_attr = "task"
     search_fields = ("title", "notes", "task__title")
     autocomplete_fields = ("file_type",)
     fields = ("task", "title", "date", "notes", "file_type", "file")
