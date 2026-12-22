@@ -142,6 +142,17 @@ class Task(TreeNodeMixin, models.Model):
         elif self.content_type_id is not None and self.content_type_id != allowed_content_type_id:
             raise ValidationError({"content_type": ("Content type must match the task type's allowed linked model.")})
 
+        content_type = self.content_type
+        if content_type is not None and self.object_id is not None and not self.linked_object_exists():
+            raise ValidationError(
+                {"object_id": (f"There is no {content_type.name} with id {self.object_id}. Fix or clear the link.")}
+            )
+
+    def linked_object_exists(self) -> bool:
+        """Whether the linked object is still there; deleting it leaves the task's link dangling."""
+        model = self.content_type.model_class() if self.content_type is not None else None
+        return model is not None and model._default_manager.filter(pk=self.object_id).exists()
+
 
 class TaskAttachment(AttachmentAutofillMixin, models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")

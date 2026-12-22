@@ -1,12 +1,15 @@
-from typing import override
+from typing import Any, override
 from unittest import mock
 
 from django.contrib import admin
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
+from django.db.models import ForeignKey
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 
+from lifetracker.core.models import FileType
 from lifetracker.core.tree_admin import TreeParentListFilter
 from lifetracker.tasktracker.admin import TaskAdmin, TaskTypeAdmin
 from lifetracker.tasktracker.forms import TaskAttachmentForm
@@ -49,6 +52,72 @@ class TaskTypeAdminGenericProtectionTests(TestCase):
     def test_readonly_fields_unlocked_for_new_object(self) -> None:
         readonly_fields = self.admin.get_readonly_fields(self.request, None)
         self.assertNotIn("name", readonly_fields)
+
+
+class LinkedObjectAdminTests(TestCase):
+    """The admin offers only sensible content types, and shows the linked object."""
+
+    @override
+    def setUp(self) -> None:
+        self.task_admin = TaskAdmin(Task, admin.site)
+        self.request = RequestFactory().get("/")
+        self.user = User.objects.create_superuser("root", "", "password")
+        self.request.user = self.user
+        self.file_type = FileType.objects.create(short_name="PDF", full_name="PDF Document")
+        self.file_type_ct = ContentType.objects.get_for_model(FileType)
+        self.task_type = TaskType.objects.create(name="File-related", content_type=self.file_type_ct)
+
+    def _choices(self, model_admin: admin.ModelAdmin[Any], model: type[Task | TaskType], name: str) -> list[Any]:
+        db_field = model._meta.get_field(name)
+        assert isinstance(db_field, ForeignKey)
+        field = model_admin.formfield_for_foreignkey(db_field, self.request)
+        assert field is not None and field.queryset is not None
+        return list(field.queryset)
+
+    def test_task_content_types_limited_to_task_types_models(self) -> None:
+        TaskType.objects.create(name="Also files", content_type=self.file_type_ct)
+        self.assertEqual(self._choices(self.task_admin, Task, "content_type"), [self.file_type_ct])
+
+    def test_task_type_content_types_exclude_django_models(self) -> None:
+        choices = self._choices(TaskTypeAdmin(TaskType, admin.site), TaskType, "content_type")
+        self.assertIn(self.file_type_ct, choices)
+        self.assertIn(ContentType.objects.get_for_model(Task), choices)
+        self.assertNotIn(ContentType.objects.get_for_model(User), choices)
+        self.assertNotIn(ContentType.objects.get_for_model(ContentType), choices)
+
+    def test_other_foreign_keys_unchanged(self) -> None:
+        choices = self._choices(self.task_admin, Task, "task_type")
+        self.assertEqual(set(choices), set(TaskType.objects.all()))
+
+    def test_display_without_link(self) -> None:
+        self.assertEqual(self.task_admin.linked_object_display(Task(title="No link")), "-")
+
+    def test_display_links_to_admin_change_page(self) -> None:
+        task = Task(
+            title="Linked", task_type=self.task_type, content_type=self.file_type_ct, object_id=self.file_type.pk
+        )
+        url = reverse("admin:core_filetype_change", args=[self.file_type.pk])
+        self.assertEqual(self.task_admin.linked_object_display(task), f'<a href="{url}">{self.file_type}</a>')
+
+    def test_display_marks_missing_object(self) -> None:
+        task = Task(title="Gone", task_type=self.task_type, content_type=self.file_type_ct, object_id=self.file_type.pk)
+        self.file_type.delete()
+        self.assertEqual(self.task_admin.linked_object_display(task), f"(missing: File Type {task.object_id})")
+
+    def test_display_without_admin_page_shows_plain_text(self) -> None:
+        ct_ct = ContentType.objects.get_for_model(ContentType)
+        task_type = TaskType.objects.create(name="Content types", content_type=ct_ct)
+        task = Task(title="No admin", task_type=task_type, content_type=ct_ct, object_id=ct_ct.pk)
+        self.assertEqual(self.task_admin.linked_object_display(task), str(ct_ct))
+
+    def test_change_page_shows_linked_object(self) -> None:
+        task = Task.objects.create(
+            title="Linked", task_type=self.task_type, content_type=self.file_type_ct, object_id=self.file_type.pk
+        )
+        client = Client()
+        client.force_login(self.user)
+        response = client.get(reverse("admin:tasktracker_task_change", args=[task.pk]))
+        self.assertContains(response, reverse("admin:core_filetype_change", args=[self.file_type.pk]))
 
 
 class TaskAttachmentAdminFormTests(TestCase):
