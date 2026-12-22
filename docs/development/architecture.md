@@ -48,7 +48,7 @@ It contains three apps:
 - **`Task`** (tasktracker) — pending/done task, self-referential `parent` (tree), optionally linked to one object via a generic FK (`content_type`/`object_id`); `clean()` only allows a link of its task type's model, and rejects parent cycles (via `TreeNodeMixin`, as for `Item`).
   `clean()` also rejects a link to an object that doesn't exist.
   Deleting the linked object leaves the link dangling, and the admin shows it as "(missing: …)", so the task must be relinked or unlinked before it can be saved again.
-  The admin offers only the content types some task type allows on a task, and only this project's own models on a task type.
+  The admin offers only the content types some task type allows on a task, and only this project's own models (plus any a task type already uses) on a task type.
 - **`TaskAttachment`** (tasktracker) — file attached to a `Task`, stored via `DatabaseStorage`.
   It uses the same `AttachmentAutofillMixin` as `Attachment`, and its admin form (`TaskAttachmentForm`) the same `core.forms.FlexibleDateField`.
 

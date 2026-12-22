@@ -86,6 +86,18 @@ class LinkedObjectAdminTests(TestCase):
         self.assertNotIn(ContentType.objects.get_for_model(User), choices)
         self.assertNotIn(ContentType.objects.get_for_model(ContentType), choices)
 
+    def test_task_type_content_types_exclude_stale_models(self) -> None:
+        stale = ContentType.objects.create(app_label="core", model="removedmodel")
+        choices = self._choices(TaskTypeAdmin(TaskType, admin.site), TaskType, "content_type")
+        self.assertNotIn(stale, choices)
+
+    def test_task_type_content_types_keep_ones_in_use(self) -> None:
+        user_ct = ContentType.objects.get_for_model(User)
+        TaskType.objects.create(name="People", content_type=user_ct)
+        choices = self._choices(TaskTypeAdmin(TaskType, admin.site), TaskType, "content_type")
+        self.assertIn(user_ct, choices)
+        self.assertEqual(len(choices), len(set(choices)))
+
     def test_other_foreign_keys_unchanged(self) -> None:
         choices = self._choices(self.task_admin, Task, "task_type")
         self.assertEqual(set(choices), set(TaskType.objects.all()))
