@@ -4,7 +4,7 @@ This describes the REST API at `/api/v1/`, its tokens and its registry of expose
 Read it before you add an endpoint, a model or a model field, as each new model and field needs an API decision.
 
 Issue #46 adds a read-only REST API at `/api/v1/`, with [Django Ninja](https://django-ninja.dev/) (chosen over DRF in the issue: non-ORM data such as the client IP record, model rules in `clean()`/`save()` that serializers wouldn't call, and handwritten Pydantic schemas that strict mypy can check).
-`api/main.py`'s `NinjaAPI` (URL namespace `api`) adds core's router at the root (`/api/v1/client-ips`) and each module's under its label (`/api/v1/taxtracker/financial-years`); `ninja` is in `INSTALLED_APPS` only for its static Swagger UI, at `/api/v1/docs` with the schema at `/api/v1/openapi.json`, both for logged-in superusers only (`docs_decorator`).
+`api/main.py`'s `NinjaAPI` (URL namespace `api`) adds core's router at the root (`/api/v1/client-ips`) and each module's under its label (so far only taxtracker's, `/api/v1/taxtracker/financial-years`); `ninja` is in `INSTALLED_APPS` only for its static Swagger UI, at `/api/v1/docs` with the schema at `/api/v1/openapi.json`, both for logged-in superusers only (`docs_decorator`).
 Each list endpoint returns `api/pagination.py`'s `Page` (`count` and `items`, Ninja's own pagination shape) in a stable order, with `PageParams`' `limit` (1–1000, default 100) and `offset`.
 Write endpoints are to be purpose-built and explicit, not generic CRUD.
 Every endpoint takes `api_tokens.API_AUTH`: an `Authorization: Bearer` API token (`APITokenAuth`) or a logged-in superuser's session (Ninja's `SessionAuthSuperUser`, which checks CSRF on unsafe methods), as the API serves what the admin shows superusers.
