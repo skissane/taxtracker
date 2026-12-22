@@ -1,6 +1,6 @@
 set minimum-version := '1.58.0'
 
-# Runs repoutils (see AGENTS.md) with nothing else installed, for recipes CI
+# Runs repoutils (see docs/development/repoutils.md) with nothing else installed, for recipes CI
 # runs with a write-capable token or on a Dependabot branch: --only-group
 # installs only the repoutils group, checking its hashes against uv.lock, and
 # doesn't install the project or its other dependencies. --project, so a recipe
@@ -42,7 +42,7 @@ lock-platforms-check:
 whitespace-check:
     uv run repoutils check-whitespace
 
-# Check AGENTS.md and README.md stay one sentence per line
+# Check AGENTS.md, README.md and docs/**/*.md stay one sentence per line
 sentence-per-line-check:
     uv run repoutils check-sentence-per-line
 
@@ -353,18 +353,18 @@ export-secrets *args:
 just-fmt:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt
 
-# Check AGENTS.md and README.md prose for doubled spaces between words
+# Check AGENTS.md, README.md and docs/**/*.md prose for doubled spaces between words
 doubled-spaces-check:
     uv run repoutils check-doubled-spaces
 
-# Collapse doubled spaces between words in AGENTS.md and README.md prose to one space
+# Collapse doubled spaces between words in AGENTS.md, README.md and docs/**/*.md prose to one space
 doubled-spaces-fix:
     uv run repoutils check-doubled-spaces --fix
 
-# Not part of check until AGENTS.md and README.md pass it (see pyproject.toml's
+# Not part of check until AGENTS.md, README.md and docs/**/*.md pass it (see pyproject.toml's
 # [tool.repoutils.justfile]).
 
-# Check AGENTS.md and README.md prose for long, clause-heavy sentences, or too many short ones
+# Check AGENTS.md, README.md and docs/**/*.md prose for long, clause-heavy sentences, or too many short ones
 prose-check:
     uv run repoutils check-prose
 

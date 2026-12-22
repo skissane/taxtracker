@@ -214,7 +214,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
-      # copies it to step-summaries/ for this artifact (see AGENTS.md).
+      # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
       - name: Upload the step summaries
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -378,7 +378,7 @@ jobs:
   # Runs exolot on this repo's code, for information only: --exit-zero, so its
   # findings never fail the job (only a failed analysis does). It reports them
   # as annotations, in the job summary and, on PRs, through post-exolot as a PR
-  # comment, with the ones on lines the PR changes first. See AGENTS.md.
+  # comment, with the ones on lines the PR changes first. See docs/development/ci.md.
   exolot:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
@@ -408,7 +408,7 @@ jobs:
         uses: skissane/exolot/.github/actions/analyze@v0.7.0
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
-      # copies it to step-summaries/ for this artifact (see AGENTS.md).
+      # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
       - name: Upload the step summaries
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -472,7 +472,7 @@ jobs:
   # the run's commit is still the PR's head; installs nothing. The long-files
   # action runs repoutils from source with the runner's python3, and reads the
   # PR's head, checked out into head/, only as data, so its [tool.repoutils]
-  # settings apply. See AGENTS.md.
+  # settings apply. See docs/development/ci.md.
   long-files:
     runs-on: ubuntu-latest
     permissions:
@@ -487,7 +487,7 @@ jobs:
         uses: sjktools/repoutils/.github/actions/long-files@v0.6.4
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
-      # copies it to step-summaries/ for this artifact (see AGENTS.md).
+      # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
       - name: Upload the step summaries
         if: always()
         uses: actions/upload-artifact@v7.0.2
@@ -517,7 +517,7 @@ jobs:
         uses: sjktools/repoutils/.github/actions/added-strings@v0.6.4
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
-      # copies it to step-summaries/ for this artifact (see AGENTS.md).
+      # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
       - name: Upload the step summaries
         if: always()
         uses: actions/upload-artifact@v7.0.2

@@ -1,7 +1,7 @@
 """Build a financial year's attachments into a ZIP, with an ``index.md`` listing them.
 
 Used by ``FinancialYearAdmin``'s ZIP downloads and its "View Index (Markdown)"
-action; AGENTS.md's "ZIP export rules" describe the layout.
+action; docs/development/admin.md's "ZIP export rules" describe the layout.
 """
 
 import os
