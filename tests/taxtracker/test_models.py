@@ -277,6 +277,11 @@ class ItemYearInheritanceTests(TestCase):
         child.refresh_from_db()
         self.assertEqual(child.year_id, self.fy2025.pk)
 
+    def test_clean_with_missing_parent_keeps_year(self) -> None:
+        child = Item(year=self.fy2025, parent_id=self.parent.pk + 1000, title="Child", order=1)
+        child.clean()
+        self.assertEqual(child.year_id, self.fy2025.pk)
+
     def test_root_item_year_not_affected(self) -> None:
         """Items without a parent keep whatever year is assigned."""
         root = Item.objects.create(year=self.fy2025, title="Root2", order=2)

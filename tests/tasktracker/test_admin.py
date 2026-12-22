@@ -1,4 +1,5 @@
 from typing import override
+from unittest import mock
 
 from django.contrib import admin
 from django.contrib.auth.models import User
@@ -6,7 +7,8 @@ from django.core.files.base import ContentFile
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 
-from lifetracker.tasktracker.admin import TaskTypeAdmin
+from lifetracker.core.tree_admin import TreeParentListFilter
+from lifetracker.tasktracker.admin import TaskAdmin, TaskTypeAdmin
 from lifetracker.tasktracker.forms import TaskAttachmentForm
 from lifetracker.tasktracker.models import Task, TaskAttachment, TaskType
 from tests.core.query_count import get_query_count
@@ -91,3 +93,12 @@ class ChangelistQueryCountTests(TestCase):
         response = self.client.get(url)
         self.assertContains(response, "Root &gt; D parent &gt; D")
         self.assertEqual(get_query_count(self.client, url), before)
+
+    def test_parent_filter_follows_admin_ordering(self) -> None:
+        self._add_leaf("A")
+        url = reverse("admin:tasktracker_task_changelist")
+        with mock.patch.object(TaskAdmin, "ordering", ("-title",)):
+            response = self.client.get(url)
+        parent_filter = next(f for f in response.context["cl"].filter_specs if isinstance(f, TreeParentListFilter))
+        choices = [str(title) for _, title in parent_filter.lookup_choices]
+        self.assertEqual(choices, ["Root", "Root > A parent", "Root > A parent > A"])
