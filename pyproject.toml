@@ -33,7 +33,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see docs/development/repoutils.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.6.4"]
+repoutils = ["repoutils>=0.6.5"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",

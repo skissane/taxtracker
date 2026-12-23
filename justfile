@@ -69,6 +69,10 @@ lint:
 mypy:
     uv run --group dev --group screenshots mypy
 
+# Check the code for copy-pasted blocks with pylint (see pyproject.toml's [tool.repoutils.duplicate-code])
+duplicate-code-check:
+    uv run --group dev repoutils check-duplicate-code
+
 # Autofix Python lint issues with ruff
 lint-fix:
     uv run --group dev ruff check --fix --exit-zero .
@@ -384,6 +388,10 @@ check-dependabot:
 check-build-hooks:
     uv run repoutils check-build-hooks
 
+# Check that AGENTS.md is no larger than the 32 KiB that Codex reads
+check-agents-md:
+    uv run repoutils check-agents-md
+
 # Check `secrets export` round-trips made-up secrets through age (on the PATH), also encrypting to the GitHub key given as USER/SHA256:FINGERPRINT
 secrets-export-test $SECRETS_EXPORT_KEY='':
     {{ repoutils }} secrets export --self-test ${SECRETS_EXPORT_KEY:+--github-key "$SECRETS_EXPORT_KEY"}
@@ -401,7 +409,7 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows check-dependabot check-build-hooks
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check duplicate-code-check links-check check-justfile check-workflows check-dependabot check-build-hooks check-agents-md
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.
