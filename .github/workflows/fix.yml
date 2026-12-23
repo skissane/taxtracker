@@ -94,8 +94,8 @@ jobs:
           uv-version: "0.13.7"
           just-version: "1.58.0"
 
-      # Fails on conflicts, but for those in uv.lock and actions.lock, which it
-      # resolves by re-locking.
+      # Fails on conflicts, but for those that `repoutils autofix merge`
+      # resolves, such as uv.lock and actions.lock, which it re-locks.
       - name: Merge base branch
         uses: sjktools/repoutils/.github/actions/autofix-merge@v0.6.5
         with:

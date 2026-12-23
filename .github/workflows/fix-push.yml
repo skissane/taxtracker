@@ -38,6 +38,10 @@ on:
         description: The ID of the PR Fixes run (or relock run) whose fixes to push
         required: true
         type: string
+  # The resolve job reads the fix run from the API and checks its commits
+  # against the pull request before the push job pushes them, and no job runs
+  # the branch's code.
+  # jactionlint ignore=dangerous-triggers
   workflow_run:
     workflows: [PR Fixes]
     types: [completed]
@@ -76,13 +80,11 @@ jobs:
     outputs:
       kind: ${{ steps.resolve.outputs.kind }}
       run_id: ${{ steps.resolve.outputs.run_id }}
-      pr_number: ${{ steps.resolve.outputs.pr_number }}
       branch: ${{ steps.resolve.outputs.branch }}
       start_sha: ${{ steps.resolve.outputs.start_sha }}
       conclusion: ${{ steps.resolve.outputs.conclusion }}
       url: ${{ steps.resolve.outputs.url }}
       number: ${{ steps.resolve.outputs.number }}
-      head_sha: ${{ steps.resolve.outputs.head_sha }}
       base: ${{ steps.resolve.outputs.base }}
       fixes: ${{ steps.resolve.outputs.fixes }}
       already_pushed: ${{ steps.resolve.outputs.already_pushed }}
@@ -106,10 +108,10 @@ jobs:
   # push-bundle fetches the bundled commits onto it, checks them and pushes
   # them. fix.yml merges the base branch and then commits what `just fix`
   # changed, so the bundle may hold only a merge of the base (clean, or with
-  # conflicts only in uv.lock and actions.lock) and one commit, and that commit
-  # may change nothing in .github/workflows but actions.lock. AUTOFIX_TOKEN has
-  # Contents write, and Workflows write for actions.lock, so this check is what
-  # keeps a bundle from changing the workflows themselves. A relock run's
+  # conflicts only in the paths that `autofix merge` resolves) and one commit,
+  # and that commit may change nothing in .github/workflows but actions.lock.
+  # AUTOFIX_TOKEN has Contents write, and Workflows write for actions.lock, so
+  # this check is what keeps a bundle from changing the workflows themselves. A relock run's
   # bundle may hold only one commit, which changes nothing but actions.lock.
   push:
     needs: resolve
@@ -148,11 +150,9 @@ jobs:
           start: ${{ needs.resolve.outputs.start_sha }}
           single-commit: ${{ needs.resolve.outputs.kind == 'relock' }}
           clean-merge-of: ${{ needs.resolve.outputs.kind == 'fix' && format('origin/{0}', needs.resolve.outputs.base) || '' }}
+          allow-autofix-conflicts: ${{ needs.resolve.outputs.kind == 'fix' }}
           deny-paths: ${{ needs.resolve.outputs.kind == 'fix' && '.github/workflows' || '' }}
           allow-paths: .github/workflows/actions.lock
-          allow-conflict-paths: |
-            ${{ needs.resolve.outputs.kind == 'fix' && 'uv.lock' || '' }}
-            ${{ needs.resolve.outputs.kind == 'fix' && '.github/workflows/actions.lock' || '' }}
 
   # It reports only when resolve could read the run's branch, as it finds the
   # PR from that. It doesn't report a relock that it pushed, as the fix run

@@ -17,7 +17,9 @@ Outside fenced code blocks, table rows, headings, HTML lines and inline code, it
 ## Workflow lint
 
 `just lint-workflows` (part of `just check`, `just ci` and the `build` job) runs `jactionlint` over the workflows, composite actions and Dependabot config, with the rules `.github/jactionlint.yaml` sets.
-That's the `correctness` profile (what actionlint checks) plus the default profile's `dependabot-cooldown` (every update has a cooldown of at least 7 days) and `dependabot-execution`; the default profile's other security rules (`artipacked`, `missing-timeout`, etc.) aren't satisfied by the existing workflows yet, and `unpinned-uses` isn't needed, as `actions.lock` pins the actions.
+That's repoutils' standard copy, which `just check-workflows` requires: the `default` profile (actionlint's checks plus the security and policy rules, such as `missing-timeout` and `dangerous-triggers`), with `unpinned-uses` off, as `actions.lock` pins the actions.
+A finding that's deliberate is skipped with an inline `# jactionlint ignore=<rule>` comment that gives the reason, as the Claude workflows, `autofix-comment.yml`, `fix-push.yml` and the secrets workflows do.
+Every workflow has a top-level `permissions: {}`, which `check-workflows` also requires, so a job gets only the permissions it asks for.
 
 ## Action pins
 
@@ -44,6 +46,8 @@ Left unset, checkout keeps the token where every later step can read it, includi
 
 `just check-justfile` (part of `just check`, `just ci` and the `build` job; `repoutils check-justfile`) fails unless the `justfile` has repoutils' standard recipes and `check`, `fix`, `ci` and `patch-coverage` reach the standard ones, as exolot's does.
 `pyproject.toml`'s `[tool.repoutils.justfile]` lists what taxtracker leaves out on purpose: `pyright`, as mypy type-checks the code, and `prose-check` from `check` until `AGENTS.md`, `README.md` and the files under `docs/` pass it (`just prose-check` lists their long, clause-heavy sentences).
+`just duplicate-code-check` (likewise; `repoutils check-duplicate-code`) runs pylint's duplicate-code check, at its default of 20 similar lines, as no `[tool.repoutils.duplicate-code]` table lowers it.
+`just check-agents-md` (likewise; `repoutils check-agents-md`) fails if `AGENTS.md` is over the 32 KiB that Codex reads.
 `just doubled-spaces-check` (likewise; `repoutils check-doubled-spaces`) fails on doubled spaces between words in their prose, and `just doubled-spaces-fix` (part of `just fix`) collapses them.
 
 ## justfile formatting
