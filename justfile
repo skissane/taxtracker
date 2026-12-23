@@ -366,9 +366,6 @@ doubled-spaces-check:
 doubled-spaces-fix:
     uv run repoutils check-doubled-spaces --fix
 
-# Not part of check until AGENTS.md, README.md and docs/**/*.md pass it (see pyproject.toml's
-# [tool.repoutils.justfile]).
-
 # Check AGENTS.md, README.md and docs/**/*.md prose for long, clause-heavy sentences, or too many short ones
 prose-check:
     uv run repoutils check-prose
@@ -410,7 +407,7 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check duplicate-code-check links-check check-justfile check-workflows check-dependabot check-build-hooks check-agents-md
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check prose-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check duplicate-code-check links-check check-justfile check-workflows check-dependabot check-build-hooks check-agents-md
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.

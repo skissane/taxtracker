@@ -105,11 +105,15 @@ name = "# type: ignore"
 message = "please fix the type error instead, if you can"
 
 # The standard recipes (`just check-justfile`) taxtracker leaves out on
-# purpose: pyright, as mypy type-checks it, and prose-check from check until
-# AGENTS.md, README.md and docs/**/*.md pass it.
+# purpose: pyright, as mypy type-checks it.
 [tool.repoutils.justfile]
 omit = ["pyright"]
-omit-dependencies = { check = ["prose-check"] }
+
+# `just prose-check` checks these files only, until the topic documents in
+# docs/ are reworded to pass it too (issue #362). Add each one as it passes,
+# and drop `files` once it's back to the default.
+[tool.repoutils.prose]
+files = ["AGENTS.md", "README.md"]
 
 # The platforms uv.lock may have wheels for, as [tool.uv] environments allows
 # (`just lock-platforms-check`). uv keeps iOS and Emscripten wheels despite
