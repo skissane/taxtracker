@@ -8,10 +8,11 @@ set minimum-version := '1.58.0'
 repoutils := "uv run --project " + quote(justfile_directory()) + " --only-group repoutils repoutils"
 
 # Dummy assignment, so every recipe run sets up the repo's local Git config
-# (see `repoutils git-config-setup`), e.g. blame.ignoreRevsFile for
-# .git-blame-ignore-revs. `eager` makes just evaluate it even though nothing
-# uses it, whether or not `set lazy` is on (casey/just#3759).
-eager _ := shell(repoutils + ' git-config-setup')
+# (see `repoutils git-config-setup`). `eager` makes just evaluate it even though
+# nothing uses it, whether or not `set lazy` is on (casey/just#3759). It runs
+# before any recipe, so its `uv run` must not update a stale uv.lock (`--frozen`
+# and `--no-project` stop it), which `just lock-check` would then miss.
+eager _ := shell('uv run --frozen --only-group repoutils repoutils git-config-setup')
 
 # List available recipes
 default:

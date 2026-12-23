@@ -308,6 +308,11 @@ name = "type:maintenance"
 color = "5319e7"
 description = "Refactors, dead code, CI, dependencies; no visible change"
 
+[[tool.repoutils.labels]]
+name = "upgrade:repoutils"
+color = "ededed"
+description = "Changes the next upgrade of repoutils needs"
+
 # The policy at the top of the exolot PR comment (see AGENTS.md).
 [tool.exolot]
 preamble = """
