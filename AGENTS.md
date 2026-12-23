@@ -11,7 +11,7 @@ This file, `README.md` and the files in `docs/` are written one sentence per lin
 Git merges line by line, so two changes to one paragraph then conflict only if they touch the same or adjacent sentences.
 So put each new sentence on its own line, and don't rewrap the lines around it.
 Indent a list item's later lines to line up with its text.
-`just prose-check` fails a file whose sentences run long or join too many clauses, so prefer short, plain sentences.
+`just prose-check` fails a file with long or clause-heavy sentences, or too many very short ones.
 
 ## What this is
 

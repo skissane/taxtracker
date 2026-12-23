@@ -366,7 +366,7 @@ doubled-spaces-check:
 doubled-spaces-fix:
     uv run repoutils check-doubled-spaces --fix
 
-# Check AGENTS.md, README.md and docs/**/*.md prose for long, clause-heavy sentences, or too many short ones
+# Check the prose of the files [tool.repoutils.prose] lists for long, clause-heavy sentences, or too many short ones
 prose-check:
     uv run repoutils check-prose
 

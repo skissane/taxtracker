@@ -368,7 +368,7 @@ That's `https://fly.io/apps/<app>/machines/<machine id>`, and the link shows onl
    It refuses a value in `.env` containing `#`, a quote, `\` or `$`, which Fly might store differently.
    Set that one with `fly secrets set` instead.
 3. If `FLY_API_TOKEN` already existed, run `just fly-setup --replace-token`.
-   It might be from an earlier app, which its token is scoped to.
+   It might be from an earlier app, and its token is scoped to that app.
    That always creates a new deploy token and overwrites the secret with it, so also use it to rotate the token.
    It doesn't revoke the old token, so use `./flyctl.sh tokens list` and `./flyctl.sh tokens revoke`.
 4. Push to `master` (e.g. merge a PR), and CI's deploy creates the Machine.
