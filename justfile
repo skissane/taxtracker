@@ -127,13 +127,13 @@ diff-cover base='' *args:
 # don't justify a worker per core. It needs Playwright's Chromium, which
 # `uv run --group screenshots playwright install chromium` downloads (CI's
 # take-screenshots action does that first). The admin header shows
-# LIFETRACKER_COMMIT_ID, set from SCREENSHOTS_COMMIT_ID, or HEAD if that's
-# unset; the take-screenshots action sets SCREENSHOTS_COMMIT_ID to a PR's head
+# LIFETRACKER_COMMIT_ID, set from SCREENSHOTS_COMMIT_ID, or else kept if
+# already set, or else HEAD; the take-screenshots action sets SCREENSHOTS_COMMIT_ID to a PR's head
 # commit, because on a PR actions/checkout checks out a merge commit instead.
 
 # Screenshot admin screens into screenshots/ (needs a Playwright Chromium)
 screenshots:
-    LIFETRACKER_COMMIT_ID="${SCREENSHOTS_COMMIT_ID:-$(git rev-parse HEAD)}" uv run --group dev --group screenshots pytest screenshot_tests -n 0
+    LIFETRACKER_COMMIT_ID="${SCREENSHOTS_COMMIT_ID:-${LIFETRACKER_COMMIT_ID:-$(git rev-parse HEAD)}}" uv run --group dev --group screenshots pytest screenshot_tests -n 0
 
 # screenshots-post's arguments are a PR number and, optionally, --commit and
 # --run-url for the comment's "Taken for" line (see --help for the rest); with
