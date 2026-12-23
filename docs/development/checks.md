@@ -102,6 +102,8 @@ That's only `pyright`, as mypy type-checks the code.
 `just duplicate-code-check` (`repoutils check-duplicate-code`) runs pylint's duplicate-code check.
 It uses pylint's default of 20 similar lines, as no `[tool.repoutils.duplicate-code]` table lowers it.
 `just check-agents-md` (`repoutils check-agents-md`) fails if `AGENTS.md` is over the 32 KiB that Codex reads.
+`just check-repoutils-group` fails unless `pyproject.toml`'s `repoutils` dependency group holds only repoutils, and `dev` includes it.
+`just check-labels` fails unless `pyproject.toml` defines the labels repoutils needs, such as `upgrade:repoutils`.
 
 ## justfile formatting
 
@@ -110,7 +112,7 @@ It uses pylint's default of 20 similar lines, as no `[tool.repoutils.duplicate-c
 
 ## Git config and `git blame`
 
-The `justfile`'s top-level `_ := shell(repoutils + ' git-config-setup')` runs `repoutils git-config-setup` whenever `just` runs a recipe.
+The `justfile`'s top-level `_` assignment runs `repoutils git-config-setup` whenever `just` runs a recipe.
 That includes plain `just`, as it runs `default`, but not `just --list`, which evaluates no assignments.
 It sets the repo's local `blame.ignoreRevsFile` to `.git-blame-ignore-revs` if it isn't already.
 Where Git supports it, the value is `:(optional).git-blame-ignore-revs`, so `git blame` still works on a checkout from before the file existed.
@@ -118,6 +120,7 @@ Where Git supports it, the value is `:(optional).git-blame-ignore-revs`, so `git
 Add a commit's hash from `master` once it has merged, as a squash merge gives it a new one.
 `set minimum-version` makes older `just` versions refuse the `justfile`.
 The assignment is marked `eager` (casey/just#3759), so `just` evaluates it even under `set lazy`, although no recipe uses it.
+Its `uv run` has `--frozen`, so it can't update a stale `uv.lock` before `just lock-check` checks it.
 
 `just blame-ignore-revs-check` (`repoutils check-blame-ignore-revs`) fails if `.git-blame-ignore-revs` is missing.
 It also checks every line in it that isn't empty or a comment.

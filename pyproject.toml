@@ -33,7 +33,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see docs/development/repoutils.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.6.5"]
+repoutils = ["repoutils>=0.6.6"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",
@@ -307,6 +307,11 @@ description = "Makes something that already works better"
 name = "type:maintenance"
 color = "5319e7"
 description = "Refactors, dead code, CI, dependencies; no visible change"
+
+[[tool.repoutils.labels]]
+name = "upgrade:repoutils"
+color = "ededed"
+description = "Changes the next upgrade of repoutils needs"
 
 # The policy at the top of the exolot PR comment (see AGENTS.md).
 [tool.exolot]
