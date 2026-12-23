@@ -45,10 +45,13 @@ Left unset, checkout keeps the token where every later step can read it, includi
 ## Standard recipes
 
 `just check-justfile` (part of `just check`, `just ci` and the `build` job; `repoutils check-justfile`) fails unless the `justfile` has repoutils' standard recipes and `check`, `fix`, `ci` and `patch-coverage` reach the standard ones, as exolot's does.
-`pyproject.toml`'s `[tool.repoutils.justfile]` lists what taxtracker leaves out on purpose: `pyright`, as mypy type-checks the code, and `prose-check` from `check` until `AGENTS.md`, `README.md` and the files under `docs/` pass it (`just prose-check` lists their long, clause-heavy sentences).
+`pyproject.toml`'s `[tool.repoutils.justfile]` lists what taxtracker leaves out on purpose: `pyright`, as mypy type-checks the code.
 `just duplicate-code-check` (likewise; `repoutils check-duplicate-code`) runs pylint's duplicate-code check, at its default of 20 similar lines, as no `[tool.repoutils.duplicate-code]` table lowers it.
 `just check-agents-md` (likewise; `repoutils check-agents-md`) fails if `AGENTS.md` is over the 32 KiB that Codex reads.
 `just doubled-spaces-check` (likewise; `repoutils check-doubled-spaces`) fails on doubled spaces between words in their prose, and `just doubled-spaces-fix` (part of `just fix`) collapses them.
+`just prose-check` (likewise; `repoutils check-prose`) fails a file whose sentences are too long or join too many clauses on average, or has too many short ones, and lists the worst ones.
+For now it checks only `AGENTS.md` and `README.md`, as listed in `[tool.repoutils.prose]`'s `files`.
+The topic documents in `docs/` don't pass it yet ([#362](https://github.com/skissane/taxtracker/issues/362)), so add each one to `files` once it's reworded, and drop `files` once it's back to the default.
 
 ## justfile formatting
 
