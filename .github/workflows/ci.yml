@@ -14,6 +14,8 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci.yml-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: true
 
+permissions: {}
+
 env:
   PYTHONUNBUFFERED: "1"
 
@@ -25,6 +27,7 @@ jobs:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
 
@@ -36,7 +39,7 @@ jobs:
       # Installs the uv and just the project pins, and runs `just sync`; uv
       # then uses .python-version.
       - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.5
         with:
           uv-version: "0.13.7"
           just-version: "1.58.0"
@@ -60,6 +63,7 @@ jobs:
     needs: test
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
 
@@ -73,7 +77,7 @@ jobs:
       # Installs the uv and just the project pins; uv then uses .python-version.
       # `just sync` comes after lock-check, as it would update uv.lock.
       - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.5
         with:
           uv-version: "0.13.7"
           just-version: "1.58.0"
@@ -86,7 +90,7 @@ jobs:
 
       # For `just check`'s actions-lock-check.
       - name: Install gh-actions-lock
-        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.6.4
+        uses: sjktools/repoutils/.github/actions/install-gh-actions-lock@v0.6.5
 
       # Every check `just check` runs, so CI and `just check` can't drift apart.
       # GH_TOKEN is the job's read-only token, which is all gh actions-lock
@@ -128,6 +132,7 @@ jobs:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       # For wait-for-base-coverage to read the base commit's check runs and
@@ -150,7 +155,7 @@ jobs:
       # Installs the uv and just the project pins, and runs `just sync`; uv
       # then uses .python-version.
       - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.5
         with:
           uv-version: "0.13.7"
           just-version: "1.58.0"
@@ -232,6 +237,7 @@ jobs:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
 
@@ -240,36 +246,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs the uv and just the project pins; uv then uses .python-version.
-      - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
+      # Installs uv, just and Chromium, runs `just screenshots` with the PR's
+      # head commit (on a PR, the checkout is a merge commit) in
+      # SCREENSHOTS_COMMIT_ID, and uploads screenshots/*.png as the
+      # screenshots artifact.
+      - name: Take screenshots
+        uses: sjktools/repoutils/.github/actions/take-screenshots@v0.6.5
         with:
           uv-version: "0.13.7"
           just-version: "1.58.0"
-
-      # No --with-deps: the runner image already has the system libraries
-      # headless Chromium needs, and installing them with apt sometimes took
-      # minutes when the Ubuntu mirror was slow. A step of its own so its time
-      # shows separately; just screenshots' `playwright install` is a no-op.
-      - name: Install Playwright Chromium
-        run: uv run --group screenshots playwright install chromium
-
-      # On a PR, the checkout is a merge commit; show the PR's head commit in
-      # the admin header instead, the one the screenshot comment names.
-      - name: Take screenshots
-        env:
-          LIFETRACKER_COMMIT_ID: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: just screenshots
-
-      # Even if a screenshot test failed, the ones taken may show why.
-      - name: Upload screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: screenshots
-          path: screenshots/*.png
-          if-no-files-found: error
-          retention-days: 14
 
   # Post the screenshots artifact to the PR as a github-actions[bot] comment, or
   # edit the one posted before. Attachment uploads need a user token, so the
@@ -286,6 +271,7 @@ jobs:
     needs: screenshots
     if: ${{ !cancelled() && needs.screenshots.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -307,7 +293,7 @@ jobs:
       # installing nothing, so nothing from the PR runs with the tokens. It
       # fails if SCREENSHOTS_TOKEN is unset.
       - name: Post screenshots to the PR
-        uses: sjktools/repoutils/.github/actions/post-screenshots@v0.6.4
+        uses: sjktools/repoutils/.github/actions/post-screenshots@v0.6.5
         with:
           screenshots-token: ${{ secrets.SCREENSHOTS_TOKEN }}
 
@@ -327,6 +313,7 @@ jobs:
     needs: coverage
     if: ${{ !cancelled() && needs.coverage.outputs.patch-report == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -345,7 +332,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
 
       - name: Post patch coverage to the PR
-        uses: sjktools/repoutils/.github/actions/post-patch-coverage@v0.6.4
+        uses: sjktools/repoutils/.github/actions/post-patch-coverage@v0.6.5
 
   # Posts the coverage job's figures as two commit statuses, always success:
   # coverage/project, with the change from the PR's base (or on master, the
@@ -360,6 +347,7 @@ jobs:
     needs: coverage
     if: ${{ !cancelled() && needs.coverage.outputs.coverage-report == 'success' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write
@@ -373,7 +361,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Post coverage as commit statuses
-        uses: sjktools/repoutils/.github/actions/post-coverage-status@v0.6.4
+        uses: sjktools/repoutils/.github/actions/post-coverage-status@v0.6.5
 
   # Runs exolot on this repo's code, for information only: --exit-zero, so its
   # findings never fail the job (only a failed analysis does). It reports them
@@ -383,6 +371,7 @@ jobs:
     needs: dependabot-fix
     if: ${{ always() && (needs.dependabot-fix.result == 'skipped' || (needs.dependabot-fix.result == 'success' && !needs.dependabot-fix.outputs.head)) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
 
@@ -428,6 +417,7 @@ jobs:
     # !cancelled() as dependabot-fix, an ancestor, is skipped on most runs.
     if: ${{ !cancelled() && needs.exolot.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -447,7 +437,7 @@ jobs:
 
       # Installs the uv and just the project pins; uv then uses .python-version.
       - name: Set up uv and just
-        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.4
+        uses: sjktools/repoutils/.github/actions/setup-uv-just@v0.6.5
         with:
           uv-version: "0.13.7"
           just-version: "1.58.0"
@@ -475,6 +465,7 @@ jobs:
   # settings apply. See docs/development/ci.md.
   long-files:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -484,7 +475,7 @@ jobs:
 
     steps:
       - name: List long files
-        uses: sjktools/repoutils/.github/actions/long-files@v0.6.4
+        uses: sjktools/repoutils/.github/actions/long-files@v0.6.5
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
       # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
@@ -505,6 +496,7 @@ jobs:
   added-strings:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -514,7 +506,7 @@ jobs:
 
     steps:
       - name: List added strings
-        uses: sjktools/repoutils/.github/actions/added-strings@v0.6.4
+        uses: sjktools/repoutils/.github/actions/added-strings@v0.6.5
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
       # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
@@ -534,6 +526,7 @@ jobs:
   # SECRETS_EXPORT_KEY names. It references no secrets.
   secrets-export:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
 
@@ -543,7 +536,7 @@ jobs:
       # get the repository's variables, so only master's runs and this
       # repository's own PRs need the key.
       - name: Round-trip made-up secrets through secrets export
-        uses: sjktools/repoutils/.github/actions/export-secrets-test@v0.6.4
+        uses: sjktools/repoutils/.github/actions/export-secrets-test@v0.6.5
         with:
           export-key: ${{ vars.SECRETS_EXPORT_KEY }}
           require-key: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
@@ -557,8 +550,16 @@ jobs:
   # a Git bundle. GITHUB_TOKEN is read-only on Dependabot runs whatever this
   # job asks for, so ask for read.
   dependabot-fix:
-    if: github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
+    # Only on Dependabot's PR (its author), and only on a run Dependabot started
+    # (its actor), which gets Dependabot's secrets and a read-only GITHUB_TOKEN.
+    # The run that dependabot-push's push starts has another actor, so it skips
+    # this job.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
@@ -585,7 +586,7 @@ jobs:
       # artifact dependabot-fix.
       - name: Re-lock and sync dependency minimums
         id: fix
-        uses: sjktools/repoutils/.github/actions/dependabot-fix@v0.6.4
+        uses: sjktools/repoutils/.github/actions/dependabot-fix@v0.6.5
 
   # A fresh runner that runs no code from the Dependabot branch: it checks out
   # the PR head, fetches the bundled commit onto it, checks it changes only
@@ -617,7 +618,7 @@ jobs:
       # meant to change: one commit on the PR head, touching only pyproject.toml
       # and uv.lock.
       - name: Push the fix
-        uses: sjktools/repoutils/.github/actions/push-bundle@v0.6.4
+        uses: sjktools/repoutils/.github/actions/push-bundle@v0.6.5
         with:
           token: ${{ secrets.DEPENDABOT_FIX_TOKEN }}
           artifact: dependabot-fix
@@ -637,6 +638,7 @@ jobs:
   check-fly:
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: {}
 
     steps:
@@ -665,6 +667,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       packages: write
     outputs:
@@ -716,6 +719,7 @@ jobs:
     needs: [publish, check-fly]
     if: ${{ !cancelled() && needs.publish.result == 'success' && needs.check-fly.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     # Queue rather than cancel: a cancelled deploy can leave the Machine half

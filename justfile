@@ -69,6 +69,10 @@ lint:
 mypy:
     uv run --group dev --group screenshots mypy
 
+# Check the code for copy-pasted blocks with pylint (see pyproject.toml's [tool.repoutils.duplicate-code])
+duplicate-code-check:
+    uv run --group dev repoutils check-duplicate-code
+
 # Autofix Python lint issues with ruff
 lint-fix:
     uv run --group dev ruff check --fix --exit-zero .
@@ -120,15 +124,16 @@ diff-cover base='' *args:
 
 # The screenshot tests live outside `testpaths`, so plain `pytest` (and
 # `just test`/`just coverage`) never collects them; `-n 0` because two tests
-# don't justify a worker per core. `playwright install` is a quick no-op once
-# its Chromium is downloaded. The admin header shows LIFETRACKER_COMMIT_ID, so
-# it's set to HEAD unless already set; CI sets it to a PR's head commit, because
-# on a PR actions/checkout checks out a merge commit instead.
+# don't justify a worker per core. It needs Playwright's Chromium, which
+# `uv run --group screenshots playwright install chromium` downloads (CI's
+# take-screenshots action does that first). The admin header shows
+# LIFETRACKER_COMMIT_ID, set from SCREENSHOTS_COMMIT_ID, or else kept if
+# already set, or else HEAD; the take-screenshots action sets SCREENSHOTS_COMMIT_ID to a PR's head
+# commit, because on a PR actions/checkout checks out a merge commit instead.
 
 # Screenshot admin screens into screenshots/ (needs a Playwright Chromium)
 screenshots:
-    uv run --group screenshots playwright install chromium
-    LIFETRACKER_COMMIT_ID="${LIFETRACKER_COMMIT_ID:-$(git rev-parse HEAD)}" uv run --group dev --group screenshots pytest screenshot_tests -n 0
+    LIFETRACKER_COMMIT_ID="${SCREENSHOTS_COMMIT_ID:-${LIFETRACKER_COMMIT_ID:-$(git rev-parse HEAD)}}" uv run --group dev --group screenshots pytest screenshot_tests -n 0
 
 # screenshots-post's arguments are a PR number and, optionally, --commit and
 # --run-url for the comment's "Taken for" line (see --help for the rest); with
@@ -384,6 +389,10 @@ check-dependabot:
 check-build-hooks:
     uv run repoutils check-build-hooks
 
+# Check that AGENTS.md is no larger than the 32 KiB that Codex reads
+check-agents-md:
+    uv run repoutils check-agents-md
+
 # Check `secrets export` round-trips made-up secrets through age (on the PATH), also encrypting to the GitHub key given as USER/SHA256:FINGERPRINT
 secrets-export-test $SECRETS_EXPORT_KEY='':
     {{ repoutils }} secrets export --self-test ${SECRETS_EXPORT_KEY:+--github-key "$SECRETS_EXPORT_KEY"}
@@ -401,7 +410,7 @@ just-fmt-check:
     {{ quote(just_executable()) }} --justfile {{ quote(justfile()) }} --fmt --check
 
 # Run every check, without fixing anything or running tests (actions-lock-check needs gh with the gh-actions-lock extension)
-check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check links-check check-justfile check-workflows check-dependabot check-build-hooks
+check: lock-platforms-check requirements-check whitespace-check sentence-per-line-check doubled-spaces-check screenshots-dir-check blame-ignore-revs-check lint fmt-check mypy templates-lint templates-fmt-check lint-workflows actions-lock-check check-pins check-checkout-credentials secrets-workflows-check variables-workflows-check just-fmt-check duplicate-code-check links-check check-justfile check-workflows check-dependabot check-build-hooks check-agents-md
 
 # Formatting first fixes the long lines it can, so lint-fix stops only on
 # findings that need a hand edit.

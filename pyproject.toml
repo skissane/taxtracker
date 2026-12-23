@@ -33,7 +33,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see docs/development/repoutils.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.6.4"]
+repoutils = ["repoutils>=0.6.5"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",
@@ -42,6 +42,7 @@ dev = [
     "djlint>=1.54.8",
     "exolot>=0.7.0",
     "jactionlint>=2.7.2",
+    "pylint>=4.2.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-django>=4.14.0",
