@@ -81,7 +81,7 @@ A failure also records its `repr` and traceback.
 
 The collector runs `update_geoip`, then `fill_in_locations` and `fill_in_relay`, at startup unless `LIFETRACKER_GEOIP_DOWNLOAD=0`.
 It logs each failure rather than exiting, as nothing would restart it.
-It also logs any exception they raise, which can only be an `OSError` from creating the directory or writing the status file.
+It also logs any exception `update_geoip` raises, which can only be an `OSError` from creating the directory or writing the status file.
 So in production it's refreshed at the first boot each month once that month's files are out.
 Until then each boot costs one 404 per database.
 The Dockerfile doesn't fetch it, as that would make builds depend on the date.

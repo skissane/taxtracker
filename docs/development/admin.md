@@ -63,6 +63,7 @@ Core's `restore_cloud_backup <key>` command restores a backup, in these steps:
 3. It asks for a typed `yes`, unless `--no-input` is given.
 4. `run_cloud_backup` backs up the current database.
    If any step so far fails, it stops before changing anything.
+   It carries on if only recording that backup's status fails, as the backup itself is uploaded.
 5. `restore_database` copies the backup in, and then `migrate` runs.
 
 It puts back the `CloudBackupStatus` row as it was just before the restore.

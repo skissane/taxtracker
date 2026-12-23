@@ -24,7 +24,7 @@ That accepts an `Authorization: Bearer` API token (`APITokenAuth`).
 It also accepts a logged-in superuser's session (Ninja's `SessionAuthSuperUser`, which checks CSRF on unsafe methods).
 
 An API token is a JWT signed with the session tokens' key.
-Its claims are `iss`, `aud` `lifetracker-api`, `sub`, `jti`, `scope`, `iat` and `exp`.
+Its claims are `iss`, `aud` (with the value `lifetracker-api`), `sub`, `jti`, `scope`, `iat` and `exp`.
 `create_token` makes it, and records its `jti` in an `APIToken` row (core).
 The row keeps the token's name, user, scope, expiry and revocation time, but never the token itself.
 The scope is `read` or `read-write`.
