@@ -244,10 +244,10 @@ The Idle Watchdog page shows them.
 
 On every push to `master`, once tests pass, CI deploys the exact image the `build` job built, rather than rebuilding it.
 `build` saves the image with `docker save`, as a workflow artifact.
-`publish` loads it and pushes it to GHCR (public) as `ghcr.io/skissane/taxtracker:<sha>` and `:latest`.
+`publish` loads it and pushes it to GHCR (public) as `ghcr.io/skissane/taxtracker:<sha>` and `:latest`, with repoutils' `ghcr-push` action.
 It's the only job with `packages: write`, and it runs no repo code.
 `deploy` runs `flyctl deploy --ha=false --image ghcr.io/skissane/taxtracker@<digest>`, so Fly pulls the image by digest.
-`publish` gets the digest from the registry (`docker buildx imagetools inspect`), not the local `RepoDigests`.
+`ghcr-push` takes the digest from the registry's reply to the push, not the local `RepoDigests`.
 With Docker's containerd image store, as on the `ubuntu-26.04` runner, those list the local `lifetracker@<digest>` first, which Fly can't pull.
 `deploy` uses the `FLY_API_TOKEN` repo secret, a deploy token scoped to the app.
 Deploys queue rather than cancel each other.

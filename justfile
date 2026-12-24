@@ -118,10 +118,9 @@ coverage *args:
 # Run coverage, then report coverage of the lines changed since base
 patch-coverage base='': coverage (diff-cover base)
 
-# Report coverage of the lines changed since base from an existing coverage.xml (extra args go to diff-cover)
-[positional-arguments]
+# Report coverage of the lines changed since base (default: origin/$GITHUB_BASE_REF if set, else the default branch) from an existing coverage.xml (extra args go to diff-cover)
 diff-cover base='' *args:
-    base="${1:-${GITHUB_BASE_REF:+origin/$GITHUB_BASE_REF}}"; shift $(( $# > 0 )); uv run --group dev diff-cover coverage.xml --compare-branch="${base:-origin/master}" --branch-coverage "$@"
+    uv run --group dev diff-cover coverage.xml --compare-branch={{ quote(if base != '' { base } else if env('GITHUB_BASE_REF', '') != '' { 'origin/' + env('GITHUB_BASE_REF') } else { 'origin/master' }) }} --branch-coverage {{ args }}
 
 # The screenshot tests live outside `testpaths`, so plain `pytest` (and
 # `just test`/`just coverage`) never collects them; `-n 0` because two tests
