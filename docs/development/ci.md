@@ -259,7 +259,7 @@ The self-test runs the PR's copy of the workflow with a prompt from repoutils' `
 So a repoutils upgrade brings the prompt's changes.
 The prompt asks Claude to check its tools, an allowed and a denied command, the sandbox, and that `env` is denied.
 The `env` check shows only that the allowlist stops Claude listing environment variables, not that the scrub works.
-The report is posted as a `github-actions[bot]` comment, with repoutils' `post-comment` action.
+Its `claude-self-test-report` action reads Claude's report, which is posted as a `github-actions[bot]` comment, with repoutils' `post-comment` action.
 That hides the workflow's earlier ones, found by a `<!-- lifetracker-self-test-<file> -->` marker and the author.
 A self-test uses the job's own `GITHUB_TOKEN`, as the Claude app refuses a token to a workflow that differs from master's.
 A new push cancels a running self-test, through a per-PR `concurrency` group, and other events get one each.
@@ -281,7 +281,7 @@ It merges the PR's base branch in with the `autofix-merge` action, failing on co
 The exceptions are the paths `repoutils autofix merge` resolves, such as `uv.lock` and `actions.lock`, which it re-locks.
 Then it runs `just sync` and `just fix`, with no secrets and a read-only `GITHUB_TOKEN`.
 That token is enough for `gh actions-lock`, which the `install-gh-actions-lock` action installs.
-It commits any changes to tracked files (`git add -u`) as `chore: apply automated fixes`, and uploads the new commits as a Git bundle.
+The `autofix-bundle` action commits any changes to tracked files (`git add -u`) as `chore: apply automated fixes`, and uploads the new commits as a Git bundle.
 It runs on the branch rather than `master`, because code in a run can write to the Actions cache of the run's branch.
 It puts the PR's number in the run's name, as GitHub's API gives a run's name but not its inputs.
 
@@ -290,7 +290,7 @@ Its `resolve` job checks the fix run and finds its PR (`autofix-resolve`).
 Its `push` job checks the bundle, and pushes it with a lease (`push-bundle`).
 The bundle may hold at most a merge of the base, and one commit that changes nothing under `.github/workflows` except `actions.lock`.
 The merge must be clean, or have conflicts only in the paths `autofix merge` resolves, which `push-bundle`'s `allow-autofix-conflicts` allows.
-Its `report` job posts the outcome as a new PR comment, and hides the earlier ones (`post-comment`).
+Its `report` job writes the outcome (`autofix-report`), posts it as a new PR comment, and hides the earlier ones (`post-comment`).
 A `workflow_run` trigger covers a fix run started by hand, from Actions → PR Fixes → Run workflow on the PR's branch.
 That needs the branch to have exactly one open PR.
 
