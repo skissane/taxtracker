@@ -6,6 +6,8 @@ workflows:
     '.github/workflows/autofix-comment.yml':
         - 'actions/checkout@v7.0.1'
         - 'sjktools/repoutils@v0.6.7'
+    '.github/workflows/bump-just.yml':
+        - 'sjktools/repoutils@v0.6.7'
     '.github/workflows/bump-uv.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
@@ -22,12 +24,10 @@ workflows:
     '.github/workflows/claude-code-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'anthropics/claude-code-action@v1.0.298'
         - 'sjktools/repoutils@v0.6.7'
     '.github/workflows/claude.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'anthropics/claude-code-action@v1.0.298'
         - 'sjktools/repoutils@v0.6.7'
     '.github/workflows/dependabot-merge.yml':
         - 'sjktools/repoutils@v0.6.7'

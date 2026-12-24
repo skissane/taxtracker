@@ -19,11 +19,11 @@ The workflows use repoutils' composite actions as `uses: sjktools/repoutils/.git
 They are:
 
 - `setup-uv-just` in the jobs that run recipes, which sets up uv and just at the versions the steps pass as `uv-version` and `just-version`, with uv using `.python-version`;
-- `post-patch-coverage`, `post-coverage-status`, `long-files`, `added-strings`, `dependabot-fix`, `push-bundle` and `export-secrets-test` in `ci.yml`;
+- `coverage-report`, `post-patch-coverage`, `post-coverage-status`, `long-files`, `added-strings`, `dependabot-fix`, `push-bundle` and `export-secrets-test` in `ci.yml`;
 - `take-screenshots` and `post-screenshots` in `ci.yml`;
-- `claude-route`, `claude-self-test-prompt` and `post-comment` in the Claude workflows;
+- `claude-code`, `claude-route`, `claude-self-test-prompt` and `post-comment` in the Claude workflows;
 - `secrets-environments`, with `inspect-secrets` and `export-secrets`, in Inspect Secrets and Export Secrets;
-- `uv-bump` and `uv-bump-push` in Bump uv;
+- `uv-bump` and `uv-bump-push` in Bump uv, and `just-bump` in Bump just;
 - `dependabot-merge` in Dependabot merge;
 - the `/autofix` ones (see [PR Fixes](ci.md#pr-fixes)).
 
@@ -83,6 +83,11 @@ That bumps `[tool.uv] required-version`, every uv pin in the workflows, the `Doc
 Its `bump` job re-locks with the new uv, holding only a read-only `GITHUB_TOKEN`.
 Its `push` job opens the PR with `UV_BUMP_TOKEN`, a fine-grained PAT with Contents, Pull requests and Workflows write.
 That job runs in the `uv-bump` environment, which only `master` can deploy to.
+
+The Bump just workflow (`bump-just.yml`) runs on Mondays at 06:41 UTC, and can also be run by hand from `master`.
+It opens a PR, with `repoutils just-version bump --pr`, that bumps the justfile's minimum version and every just pin to just's newest minor release.
+It counts only a release published at least seven days before.
+It uses `JUST_BUMP_TOKEN`, a fine-grained PAT with Contents, Pull requests and Workflows write, in the `just-bump` environment, which only `master` can deploy to.
 
 The Dependabot merge workflow (`dependabot-merge.yml`) is run by hand from `master`.
 It syncs the open Dependabot PRs with `master`, and squash-merges them one at a time, with repoutils' `dependabot-merge` action.

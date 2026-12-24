@@ -35,7 +35,7 @@ The comment has the project's coverage, and its change from the base commit's `c
 
 The base's CI may still be running when a PR's coverage is ready.
 That happens with a stacked PR rebased onto `master` as its parent merges, for example.
-So the `coverage` job's last steps run `just wait-for-base-coverage`.
+So the `coverage` job's `coverage-report` action, from repoutils, runs `repoutils wait-for-base-coverage`.
 It waits up to 10 minutes for the base's `coverage/project` status.
 It gives up at once if the base's `post-coverage-status` job finished without posting one.
 Then the job writes the same report to its summary, so fork and Dependabot PRs have it too.

@@ -95,13 +95,12 @@ jobs:
       # Every check `just check` runs, so CI and `just check` can't drift apart.
       # GH_TOKEN is the job's read-only token, which is all gh actions-lock
       # needs to verify each locked commit against the action's repository.
-      # On a PR, blame-ignore-revs-check checks against the base branch, which
-      # is what the squash merge lands on: a commit from the PR itself would
-      # pass against HEAD but not once merged.
+      # On a PR, blame-ignore-revs-check checks against the base branch
+      # (origin/$GITHUB_BASE_REF) itself, as that is what the squash merge
+      # lands on.
       - name: Run checks
         env:
           GH_TOKEN: ${{ github.token }}
-          BLAME_IGNORE_REVS_TARGET: ${{ github.event.pull_request.base.sha || 'HEAD' }}
         run: just check
 
       - name: Build Docker image
@@ -142,8 +141,8 @@ jobs:
     outputs:
       # So post-coverage-status posts the coverage statuses, and
       # post-patch-coverage the report, even if a later step fails.
-      coverage-report: ${{ steps.coverage-report.outcome }}
-      patch-report: ${{ steps.patch-report.outcome }}
+      coverage-report: ${{ steps.report.outputs.coverage-report }}
+      patch-report: ${{ steps.report.outputs.patch-report }}
 
     steps:
       # Full history so diff-cover can find the merge base with the PR's base branch.
@@ -167,56 +166,14 @@ jobs:
         env:
           LIFETRACKER_REQUIRE_ENVOY: "1"
 
-      # The lines a PR changes, or on master the lines the commit changes. The
-      # base is there, as checkout fetched every branch.
-      - name: Report patch coverage
-        run: just diff-cover "$BASE" --format markdown:patch-coverage.md,json:patch-coverage.json
-        env:
-          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'HEAD^' }}
-
-      # For post-coverage-status to post on the commit. Only once the tests
-      # pass, as a failed run's coverage isn't the commit's.
-      - name: Upload coverage reports
-        id: coverage-report
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: coverage-status
-          path: |
-            coverage.xml
-            patch-coverage.json
-          retention-days: 14
-
-      # For post-patch-coverage to post to the PR.
-      - name: Upload patch coverage report
-        id: patch-report
-        if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: patch-coverage
-          path: patch-coverage.md
-          retention-days: 14
-
-      # The comparison with the PR's base reads the base commit's
-      # coverage/project status, which the base's own post-coverage-status job
-      # posts, so wait for it (e.g. a stacked PR rebased onto master just as its
-      # parent merged, while master's run is still going). It never fails the
-      # job, only warns, and is quick when the base's CI has finished.
-      - name: Wait for the PR base's coverage status
-        if: github.event_name == 'pull_request'
-        run: just wait-for-base-coverage "$GITHUB_REPOSITORY" "$BASE_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
-
-      # The comment post-patch-coverage posts, in the job summary, so it's
-      # there for fork and Dependabot PRs too, which can't post it.
-      - name: Summarise coverage
-        run: |
-          trap 'mkdir -p "$RUNNER_TEMP/step-summaries" && cp "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/step-summaries/patch-coverage.md"' EXIT
-          just patch-coverage-post --output "$GITHUB_STEP_SUMMARY" --coverage-report coverage.xml ${BASE_SHA:+--base "$BASE_SHA"}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
+      # Reports patch coverage with diff-cover, uploads the coverage-status
+      # and patch-coverage artifacts for the post jobs, waits for the PR base's
+      # coverage/project status, and writes the patch coverage comment to the
+      # job summary (and step-summaries/), so it's there for fork and
+      # Dependabot PRs too, which can't post it.
+      - name: Report coverage
+        id: report
+        uses: sjktools/repoutils/.github/actions/coverage-report@v0.6.7
 
       # GitHub's API doesn't serve step summaries, so each step that writes one
       # copies it to step-summaries/ for this artifact (see docs/development/ci.md).
