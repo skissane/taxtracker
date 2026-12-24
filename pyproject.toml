@@ -33,7 +33,7 @@ packages = ["src/lifetracker"]
 # Repository checks and CI helpers (see docs/development/repoutils.md). Its own group, so CI jobs
 # that hold a write-capable token can install it alone, hash-checked against
 # uv.lock, with `uv run --only-group repoutils`.
-repoutils = ["repoutils>=0.6.6"]
+repoutils = ["repoutils>=0.6.7"]
 dev = [
     { include-group = "repoutils" },
     "coverage>=7.18.0",
@@ -126,6 +126,9 @@ environments.autofix = ["AUTOFIX_TOKEN"]
 # bump-uv.yml opens its PR, which changes workflows, with this; only master
 # can deploy to the uv-bump environment.
 environments.uv-bump = ["UV_BUMP_TOKEN"]
+# bump-just.yml opens its PR, which changes workflows, with this; only
+# master can deploy to the just-bump environment.
+environments.just-bump = ["JUST_BUMP_TOKEN"]
 # dependabot-merge.yml syncs and squash-merges Dependabot's PRs with this; only
 # master can deploy to the dependabot-merge environment.
 environments.dependabot-merge = ["DEPENDABOT_MERGE_TOKEN"]
@@ -182,6 +185,13 @@ allowed-tags = []
 # Only master can deploy to uv-bump either, which holds UV_BUMP_TOKEN for
 # bump-uv.yml. It's apart from autofix, as UV_BUMP_TOKEN can change workflows.
 [tool.repoutils.environments.uv-bump]
+deployment-branches = "selected"
+allowed-branches = ["master"]
+allowed-tags = []
+
+# Only master can deploy to just-bump either, which holds JUST_BUMP_TOKEN for
+# bump-just.yml.
+[tool.repoutils.environments.just-bump]
 deployment-branches = "selected"
 allowed-branches = ["master"]
 allowed-tags = []

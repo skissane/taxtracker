@@ -126,8 +126,8 @@ Its `uv run` has `--frozen`, so it can't update a stale `uv.lock` before `just l
 It also checks every line in it that isn't empty or a comment.
 Each must be a full 40-character lowercase hex hash, naming a commit that exists and is an ancestor of its target.
 So the `build` job checks out the full history.
-The target is the argument if given (`just blame-ignore-revs-check <rev>`), else `$BLAME_IGNORE_REVS_TARGET`, else `HEAD`.
-On a PR, the `build` job sets it to the base branch's commit (`github.event.pull_request.base.sha`).
+The target is the argument if given (`just blame-ignore-revs-check <rev>`), else `$BLAME_IGNORE_REVS_TARGET`.
+Failing both, it's the PR's base branch (`origin/$GITHUB_BASE_REF`) when `$GITHUB_BASE_REF` is set, else `HEAD`.
 So a commit from the PR itself fails the PR's check.
 With squash merges, that commit is an ancestor of the PR's head but never lands on `master`.
 Checked against `HEAD`, it would pass on the PR and fail only once merged.

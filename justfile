@@ -55,9 +55,9 @@ links-check:
 screenshots-dir-check:
     uv run repoutils check-screenshots-dir
 
-# Check .git-blame-ignore-revs lists real commits that are ancestors of target
-blame-ignore-revs-check target=env("BLAME_IGNORE_REVS_TARGET", "HEAD"):
-    uv run repoutils check-blame-ignore-revs {{ quote(target) }}
+# Check that .git-blame-ignore-revs lists only full hashes of commits in the target's history (default: $BLAME_IGNORE_REVS_TARGET, else a PR's base, as a PR's own commits are lost when it's squash-merged, else HEAD)
+blame-ignore-revs-check target="":
+    uv run repoutils check-blame-ignore-revs {{ if target == "" { "" } else { quote(target) } }}
 
 # Fails on ruff's warnings too, as ruff only warns about such things as an
 # invalid noqa directive (see `repoutils ruff-check --help`).

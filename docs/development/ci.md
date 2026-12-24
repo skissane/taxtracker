@@ -35,7 +35,7 @@ The comment has the project's coverage, and its change from the base commit's `c
 
 The base's CI may still be running when a PR's coverage is ready.
 That happens with a stacked PR rebased onto `master` as its parent merges, for example.
-So the `coverage` job's last steps run `just wait-for-base-coverage`.
+So the `coverage` job's `coverage-report` action, from repoutils, runs `repoutils wait-for-base-coverage`.
 It waits up to 10 minutes for the base's `coverage/project` status.
 It gives up at once if the base's `post-coverage-status` job finished without posting one.
 Then the job writes the same report to its summary, so fork and Dependabot PRs have it too.
@@ -243,12 +243,13 @@ The action runs repoutils from the action's own commit with the runner's `python
 It installs nothing, and needs no checkout.
 On a self-test, the `route` jobs run it on empty text, so the self-test covers them too.
 
-Both workflows set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`.
+Both workflows run claude-code-action through repoutils' `claude-code` action, which holds the options below.
+It sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`.
 That strips secrets from the environment of the commands Claude runs, as what it reads may hold a prompt injection.
 It isolates the commands with bubblewrap.
-So each job first installs `bubblewrap` and `socat`, and allows unprivileged user namespaces, without which Claude has no Bash at all.
-They allow only `git diff`, `git log` and `git show` beyond the action's defaults (`--allowedTools`), with the full history checked out.
-They deliberately don't allow `just`.
+So it first installs `bubblewrap` and `socat`, and allows unprivileged user namespaces, without which Claude has no Bash at all.
+It allows only `git diff`, `git log` and `git show` beyond the action's defaults (`--allowedTools`), with the full history checked out.
+It deliberately doesn't allow `just`.
 The action puts its write-capable token in `.git/config`, where the PR's own recipes and tests could read it.
 So CI runs them, and Claude reads the results (`actions: read`).
 
