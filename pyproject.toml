@@ -174,6 +174,22 @@ allow-update-branch = true
 delete-branch-on-merge = true
 require-web-commit-signoff = false
 
+# The Actions settings `repoutils actions-settings` checks or changes. The
+# GITHUB_TOKEN stays read-only, as each job asks for what it needs, and
+# nothing opens or approves PRs with it. Only the owner works here, so every
+# outside contributor's fork PR waits for approval before its workflows run.
+# Retention stays at GitHub's default for a public repository. The OIDC
+# subject uses the repository's numeric ID, as repoutils' does.
+[tool.repoutils.actions-settings]
+allowed-actions = "all"
+default-token-permissions = "read"
+can-approve-pull-requests = false
+fork-pr-approval = "all-external-contributors"
+retention-days = 90
+
+[tool.repoutils.actions-settings.oidc]
+immutable-subject = true
+
 # The security settings `repoutils security-settings` checks or changes.
 # CodeQL default setup raises code scanning alerts, which we dismiss where
 # they don't apply.
