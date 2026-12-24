@@ -19,9 +19,9 @@ The workflows use repoutils' composite actions as `uses: sjktools/repoutils/.git
 They are:
 
 - `setup-uv-just` in the jobs that run recipes, which sets up uv and just at the versions the steps pass as `uv-version` and `just-version`, with uv using `.python-version`;
-- `coverage-report`, `post-patch-coverage`, `post-coverage-status`, `long-files`, `added-strings`, `dependabot-fix`, `push-bundle` and `export-secrets-test` in `ci.yml`;
+- `coverage-report`, `post-patch-coverage`, `post-coverage-status`, `long-files`, `added-strings`, `dependabot-fix`, `push-bundle`, `export-secrets-test` and `ghcr-push` in `ci.yml`;
 - `take-screenshots` and `post-screenshots` in `ci.yml`;
-- `claude-code`, `claude-route`, `claude-self-test-prompt` and `post-comment` in the Claude workflows;
+- `claude-code`, `claude-route`, `claude-self-test-prompt`, `claude-self-test-report` and `post-comment` in the Claude workflows;
 - `secrets-environments`, with `inspect-secrets` and `export-secrets`, in Inspect Secrets and Export Secrets;
 - `uv-bump` and `uv-bump-push` in Bump uv, and `just-bump` in Bump just;
 - `dependabot-merge` in Dependabot merge;
