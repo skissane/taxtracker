@@ -85,7 +85,7 @@ Its `push` job opens the PR with `UV_BUMP_TOKEN`, a fine-grained PAT with Conten
 That job runs in the `uv-bump` environment, which only `master` can deploy to.
 
 The Bump just workflow (`bump-just.yml`) runs on Mondays at 06:41 UTC, and can also be run by hand from `master`.
-It opens a PR, with `repoutils just-version bump --pr`, that bumps the justfile's minimum version and every just pin to just's newest minor release.
+It opens a PR, with `repoutils just-version bump --pr`, that bumps the justfile's minimum version and every just pin to just's newest release with a newer minor or major version.
 It counts only a release published at least seven days before.
 It uses `JUST_BUMP_TOKEN`, a fine-grained PAT with Contents, Pull requests and Workflows write, in the `just-bump` environment, which only `master` can deploy to.
 
@@ -103,7 +103,7 @@ Don't add a script to `scripts/` instead.
 It declares the labels, and the repository and security settings.
 It declares `master`'s ruleset, `main`, which allows squash merges only, and lets admins bypass it.
 The ruleset requires the `test`, `check-and-build`, `coverage`, `screenshots` and `post-screenshots` checks on an up-to-date head.
-It also declares the `autofix`, `uv-bump` and `dependabot-merge` environments, which only `master` can deploy to.
+It also declares the `autofix`, `uv-bump`, `just-bump` and `dependabot-merge` environments, which only `master` can deploy to.
 `just github-settings-check` (`repoutils github-settings check`) checks that the repository matches them.
 It checks the secrets `[tool.repoutils.secrets]` lists too.
 `just github-settings-ensure` applies the settings, creating what's missing.
