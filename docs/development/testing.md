@@ -27,6 +27,7 @@ A helper that tests in several files need lives in the file of the tests it belo
 An example is `tests/core/test_jwt_auth.py`'s `_decode_jwt`.
 If it belongs with none of them in particular, put it in a helper module not named like a test file, such as `tests/core/client_ip_helpers.py`.
 Never import a `TestCase` that has tests from another file, as pytest would then run them twice.
+Tests that several classes share go in a mixin that's a `TestCase` only under `TYPE_CHECKING`, such as `tests/admin_helpers.py`'s `SuperuserPageTestsMixin`.
 
 `tests/scripts/` likewise has one `test_<script>.py` per script in `scripts/`.
 That's only `check_deploy.py`, now that repoutils has the rest (see [repoutils](repoutils.md#repoutils)).
@@ -90,8 +91,8 @@ A module that subscripts one at import time, as a base class, can't be imported 
 Django's models already require that anyway.
 A module that only annotates with one is fine until something reads its annotations, as Python 3.14 evaluates them lazily.
 Quoting such an annotation doesn't help, as ruff's `UP037` removes the quotes.
-Mixins that rely on attributes of the model they're mixed into declare them under `if TYPE_CHECKING:`.
-`TreeNodeMixin` and `AttachmentAutofillMixin` do that.
+Abstract models that rely on attributes of their subclasses declare them under `if TYPE_CHECKING:`.
+`TreeNode` and `AttachmentBase` do that.
 
 ## Test warnings
 

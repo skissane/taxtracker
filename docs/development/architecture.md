@@ -41,10 +41,10 @@ It contains three apps, and two packages that aren't apps:
 
 - the file-type registry (`FileType`, `MimeType` and `FileExtension`);
 - DB-backed file storage (`DBStoredFile` and `DatabaseStorage`) and the file-serving admin view;
-- shared attachment behaviour (`core/attachments.py`), which autofills the date and file type from the filename and cleans up stored files on delete;
+- shared attachment fields and behaviour (`core/attachments.py`'s abstract `AttachmentBase` model), which autofills the date and file type from the filename and cleans up stored files on delete;
 - `FlexibleDateField` (`core/forms.py`);
 - ZIP-of-PDFs archive import and duplicate-filename skipping (`core/archives.py`, see [Archive import formats](admin.md#archive-import-formats));
-- shared tree behaviour for self-referential models (`core/trees.py`'s `TreeNodeMixin`, described below);
+- shared tree fields and behaviour for self-referential models (`core/trees.py`'s abstract `TreeNode` model, described below);
 - whole-database backups, both DB download and cloud backup (`core/backup.py`, with `CloudBackupStatus`);
 - the idle watchdog (`core/idle_watchdog.py`) and the uptime log it writes (`core/uptime_log.py`), both described in [Deployment](deployment.md);
 - the client IP record (`core/client_ips.py`) and its IPs' locations (`core/ip_location.py`), both described in [Client IPs](client-ips.md);
@@ -54,7 +54,8 @@ It contains three apps, and two packages that aren't apps:
 - a client for the Fly Machines API over the Machine's `/.fly/api` socket (`core/fly_api.py`, with no Django imports, see [Deployment](deployment.md));
 - `core/static/core/admin_pages.css` for custom admin pages.
 
-`TreeNodeMixin` gives the pending/done status choices and `is_done`.
+`TreeNode` gives the `title`, `status`, `notes` and `order` fields, the pending/done status choices and `is_done`.
+Each subclass declares its own `parent` foreign key, as django-stubs would type one declared on `TreeNode` as a `TreeNode`.
 It builds the `A > B > C` path for `__str__` and `get_folder_path()`, and detects parent cycles for `clean()`.
 Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree level.
 `core/tree_admin.py` uses that for changelists, and for `parent` list filters, which offer only the nodes that are some row's parent.
@@ -73,12 +74,13 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   Child items always inherit their parent's `year_id`, enforced in both `clean()` and `save()`.
   An item's year can change when a root's year is edited, or when the item is re-parented under another year's item.
   Either way, `save()` moves all its descendants to the new year too.
-  Its tree behaviour (path, status, cycle check) comes from `core.trees.TreeNodeMixin`, shared with `Task`.
+  Its tree behaviour (path, status, cycle check) comes from `core.trees.TreeNode`, shared with `Task`.
 - **`FileType`**, **`MimeType`** and **`FileExtension`** (core) are the file type registry.
   Each `FileType` must have exactly one primary MIME type and one primary extension, as `_AtLeastOnePrimaryFormSet` enforces.
 - **`DBStoredFile`** (core) is a raw binary storage row, managed by `DatabaseStorage`.
 - **`Attachment`** (taxtracker) is a file attached to exactly one `Item` or `ReceivedDocument`.
-  On `save()`, `core.attachments.AttachmentAutofillMixin` fills in a blank `title` from the filename.
+  Its `title`, `date`, `notes` and `file` fields come from `core.attachments.AttachmentBase`, and its `file_type` is its own.
+  On `save()`, `AttachmentBase` fills in a blank `title` from the filename.
   It fills in `file_type` by extension lookup (`file_type_for_filename`).
   It fills in `date` from an ISO or compact date in the filename (`extract_date_from_filename`).
 - **`ReceivedDocument`** (taxtracker) is a document received back from the tax agent or office for a `FinancialYear`, with its own attachments.
@@ -93,14 +95,14 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   It can't be renamed, linked to a model or deleted.
 - **`Task`** (tasktracker) is a pending or done task, in a tree through its self-referential `parent`.
   It can link to one object through a generic FK (`content_type` and `object_id`).
-  `clean()` allows only a link to its task type's model, and rejects parent cycles through `TreeNodeMixin`, as for `Item`.
+  `clean()` allows only a link to its task type's model, and rejects parent cycles through `TreeNode`, as for `Item`.
   `clean()` also rejects a link to an object that doesn't exist.
   Deleting the linked object leaves the link dangling, and the admin shows it as "(missing: …)".
   So the task must be relinked or unlinked before it can be saved again.
   On a task, the admin offers only the content types that some task type allows.
   On a task type, it offers only this project's own models, plus any that a task type already uses.
 - **`TaskAttachment`** (tasktracker) is a file attached to a `Task`, stored with `DatabaseStorage`.
-  It uses the same `AttachmentAutofillMixin` as `Attachment`.
+  It subclasses the same `AttachmentBase` as `Attachment`.
   Its admin form (`TaskAttachmentForm`) uses the same `core.forms.FlexibleDateField`.
 
 ## File storage

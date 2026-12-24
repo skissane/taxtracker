@@ -15,13 +15,13 @@ from unittest import mock
 import gunicorn.config
 import gunicorn.glogging
 from django.contrib.auth.models import User
-from django.test import Client, SimpleTestCase, TestCase
-from django.urls import reverse
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from lifetracker import gunicorn_conf
 from lifetracker.core import client_ips, idle_watchdog, uptime_log
 from lifetracker.core.admin_views import _format_duration, idle_watchdog_page_context
+from tests.admin_helpers import SuperuserPageTestsMixin
 from tests.core.test_auto_backup import FakeBackupProcess
 
 # /proc/net/tcp and tcp6 excerpts: a listener on 8000 (state 0A), established
@@ -1172,8 +1172,10 @@ class IdleWatchdogPageContextTests(SimpleTestCase):
         self.assertIsNone(context["status"])
 
 
-class IdleWatchdogAdminViewTests(TestCase):
+class IdleWatchdogAdminViewTests(SuperuserPageTestsMixin, TestCase):
     URL = "/admin/idle-watchdog/"
+    URL_NAME = "admin:idle_watchdog"
+    LINK_TEXT = "Idle Watchdog"
 
     @override
     def setUp(self) -> None:
@@ -1191,30 +1193,6 @@ class IdleWatchdogAdminViewTests(TestCase):
         )
         env.start()
         self.addCleanup(env.stop)
-
-    def test_url(self) -> None:
-        self.assertEqual(reverse("admin:idle_watchdog"), self.URL)
-
-    def test_top_bar_links_to_page_for_superusers_only(self) -> None:
-        link = f'<a href="{self.URL}">Idle Watchdog</a>'
-        self.assertContains(self.client.get(reverse("admin:index")), link, html=True)
-
-        staff = User.objects.create_user("staff", "s@example.com", "pass")
-        staff.is_staff = True
-        staff.save()
-        client = Client()
-        client.login(username="staff", password="pass")
-        self.assertNotContains(client.get(reverse("admin:index")), self.URL)
-        self.assertEqual(client.get(self.URL).status_code, 403)
-
-    def test_page_requires_login(self) -> None:
-        response = Client().get(self.URL)
-
-        self.assertRedirects(
-            response,
-            f"{reverse('admin:login')}?next={self.URL}",
-            fetch_redirect_response=False,
-        )
 
     def test_page_shows_status(self) -> None:
         idle_watchdog.write_status(

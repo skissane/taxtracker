@@ -1,23 +1,25 @@
 """Shared behaviour for every module's attachment models.
 
 An attachment model (e.g. taxtracker's ``Attachment``, tasktracker's
-``TaskAttachment``) has ``title``, ``date``, ``file_type`` and ``file``
-fields, the file stored via ``database_storage``. Mixing in
-``AttachmentAutofillMixin`` fills the blank ones in from the uploaded file's
-name on save; ``delete_stored_files`` (connected in ``CoreConfig.ready``)
-removes the stored file whenever such a row is deleted.
+``TaskAttachment``) subclasses the abstract ``AttachmentBase``, which gives it
+``title``, ``date``, ``notes`` and ``file`` fields, the file stored via
+``database_storage``. The subclass adds a ``file_type`` foreign key, as each
+needs its own reverse accessor name. ``AttachmentBase`` fills the blank
+``title``, ``date`` and ``file_type`` in from the uploaded file's name on save;
+``delete_stored_files`` (connected in ``CoreConfig.ready``) removes the stored
+file whenever such a row is deleted.
 ``orphaned_stored_file_pks`` finds stored files that no row refers to any more.
 """
 
 import datetime
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from django.apps import apps
 from django.db import models
 
-from lifetracker.core.models import DatabaseStorage, DBStoredFile, FileExtension, FileType
+from lifetracker.core.models import DatabaseStorage, DBStoredFile, FileExtension, FileType, database_storage
 
 # Matches YYYY[-]MM[-]DD where YYYY is not preceded by a digit.
 # The separator between year/month and month/day is independently optional.
@@ -43,20 +45,46 @@ def file_type_for_filename(name: str) -> FileType | None:
     return fe.file_type if fe else None
 
 
-class AttachmentAutofillMixin:
-    """On save, fill a blank ``title``, ``file_type`` and ``date`` from the
-    uploaded file's name. Put it before ``models.Model`` in the bases."""
+class AttachmentBase(models.Model):
+    """An attachment's shared fields. On save, fills a blank ``title``,
+    ``file_type`` and ``date`` from the uploaded file's name."""
+
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="Leave blank to auto-populate from the uploaded file name.",
+    )
+    date = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Optional date for this attachment. "
+            "Leave blank to auto-extract from the filename, "
+            "or if no date can be found in the filename."
+        ),
+    )
+    notes = models.TextField(blank=True)
+    file = models.FileField(storage=database_storage)
 
     if TYPE_CHECKING:
-        # Provided by the model this is mixed into.
-        file: Any
-        title: str
+        # Provided by the subclass.
         file_type: FileType | None
         file_type_id: int | None
-        date: datetime.date | None
 
+    class Meta:
+        abstract = True
+
+    def file_label(self) -> str:
+        """The title, else the file's name, for ``__str__``."""
+        if self.title:
+            return self.title
+        if self.file.name:
+            return Path(self.file.name).name
+        return "(no file)"
+
+    @override
     def save(self, *args: Any, **kwargs: Any) -> None:
-        if self.file:
+        if self.file.name:
             name = Path(self.file.name).name
             if not self.title:
                 self.title = name
@@ -64,7 +92,7 @@ class AttachmentAutofillMixin:
                 self.file_type = file_type_for_filename(name)
             if self.date is None:
                 self.date = extract_date_from_filename(name)
-        super().save(*args, **kwargs)  # type: ignore[misc]
+        super().save(*args, **kwargs)
 
 
 def database_storage_file_fields(model: type[models.Model]) -> list[Any]:

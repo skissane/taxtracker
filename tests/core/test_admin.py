@@ -2,7 +2,7 @@ import typing
 from typing import override
 
 from django.contrib import admin
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.forms import inlineformset_factory
 from django.test import Client, RequestFactory, TestCase
@@ -14,6 +14,7 @@ from lifetracker.core.models import DBStoredFile, FileExtension, FileType, MimeT
 if typing.TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestResponse
 from lifetracker.taxtracker.models import Attachment, FinancialYear, Item, ReceivedDocument
+from tests.admin_helpers import staff_client
 from tests.core.query_count import get_query_count
 
 
@@ -205,16 +206,6 @@ class ServeFileViewTests(TestCase):
         stored_file_pk = database_storage._name_to_pk(attachment.file.name)
         return DBStoredFile.objects.get(pk=stored_file_pk)
 
-    def _staff_client(self, username: str, *permission_codenames: str) -> Client:
-        user = User.objects.create_user(username, f"{username}@example.com", "pass")
-        user.is_staff = True
-        user.save()
-        for codename in permission_codenames:
-            user.user_permissions.add(Permission.objects.get(codename=codename))
-        client = Client()
-        client.force_login(user)
-        return client
-
     def test_serve_file_view(self) -> None:
         """The serve_file_view should return the correct file content."""
         User.objects.create_superuser("admin", "a@b.com", "pass")
@@ -323,7 +314,7 @@ class ServeFileViewTests(TestCase):
     def test_serve_file_view_requires_owner_model_view_permission(self) -> None:
         obj = self._stored_file_owned_by_attachment("owned.pdf", b"owned")
         url = reverse("admin:core_dbstoredfile_serve_file", args=[obj.pk])
-        client = self._staff_client("staff-no-view")
+        client = staff_client("staff-no-view")
         response = client.get(url)
         self.assertEqual(response.status_code, 403)
 
@@ -331,7 +322,7 @@ class ServeFileViewTests(TestCase):
         content = b"owned content"
         obj = self._stored_file_owned_by_attachment("owned.pdf", content)
         url = reverse("admin:core_dbstoredfile_serve_file", args=[obj.pk])
-        client = self._staff_client("staff-view", "view_attachment")
+        client = staff_client("staff-view", "view_attachment")
         response = client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, content)
@@ -347,9 +338,9 @@ class ServeFileViewTests(TestCase):
         )
         pk = database_storage._name_to_pk(attachment.file.name)
         url = reverse("admin:core_dbstoredfile_serve_file", args=[pk])
-        denied = self._staff_client("staff-doc-no-view", "view_receiveddocument")
+        denied = staff_client("staff-doc-no-view", "view_receiveddocument")
         self.assertEqual(denied.get(url).status_code, 403)
-        allowed = self._staff_client("staff-doc-view", "view_attachment")
+        allowed = staff_client("staff-doc-view", "view_attachment")
         response = allowed.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b"assessment")

@@ -78,6 +78,17 @@ better, e.g. moving out a cohesive piece that has no reason to sit there, not ju
 A long file that is already one cohesive unit can stay as it is, and needs no reply or explanation. \
 See [AGENTS.md](https://github.com/skissane/taxtracker/blob/master/AGENTS.md) for more."""
 
+# `just duplicate-code-check` fails on a block of more than this many lines
+# that's in two places. Lower it as the duplicates go, so new copies can't come back.
+[tool.repoutils.duplicate-code]
+min-similarity-lines = 8
+paths = ["src", "tests"]
+
+# Only `just duplicate-code-check` runs pylint. Django writes the migrations,
+# which spell out each model's fields, so they repeat each other by design.
+[tool.pylint.main]
+ignore = ["migrations"]
+
 # The suppression comments `just added-strings` points out when a PR adds them
 # (see AGENTS.md). Regexes rather than plain strings, so that only a comment
 # matches, not a string literal or test data naming one: only whole string

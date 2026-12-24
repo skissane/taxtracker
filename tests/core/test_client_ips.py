@@ -16,10 +16,10 @@ from unittest import mock
 import requests
 from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
-from django.test import Client, SimpleTestCase, TestCase
-from django.urls import reverse
+from django.test import SimpleTestCase, TestCase
 
 from lifetracker.core import client_ips, ip_location, sqlite_helpers
+from tests.admin_helpers import SuperuserPageTestsMixin
 from tests.core.client_ip_helpers import TempDirMixin, write_relay_ranges
 from tests.core.mmdb_writer import write_geoip, write_mmdb
 
@@ -894,8 +894,10 @@ class ClientIPsExportCommandTests(TempDirMixin, SimpleTestCase):
         self.assertEqual(self._export(), [])
 
 
-class ClientIPsAdminViewTests(TempDirMixin, TestCase):
+class ClientIPsAdminViewTests(SuperuserPageTestsMixin, TempDirMixin, TestCase):
     URL = "/admin/client-ips/"
+    URL_NAME = "admin:client_ips"
+    LINK_TEXT = "Client IPs"
 
     @override
     def setUp(self) -> None:
@@ -932,29 +934,6 @@ class ClientIPsAdminViewTests(TempDirMixin, TestCase):
         return [
             ip.replace("<wbr>", "") for ip in re.findall(r'<td class="lt-ip">(.*?)</td>', response.content.decode())
         ]
-
-    def test_url(self) -> None:
-        self.assertEqual(reverse("admin:client_ips"), self.URL)
-
-    def test_top_bar_links_to_page_for_superusers_only(self) -> None:
-        link = f'<a href="{self.URL}">Client IPs</a>'
-        self.assertContains(self.client.get(reverse("admin:index")), link, html=True)
-
-        staff = User.objects.create_user("staff", "s@example.com", "pass")
-        staff.is_staff = True
-        staff.save()
-        client = Client()
-        client.login(username="staff", password="pass")
-        self.assertNotContains(client.get(reverse("admin:index")), self.URL)
-        self.assertEqual(client.get(self.URL).status_code, 403)
-
-    def test_page_requires_login(self) -> None:
-        response = Client().get(self.URL)
-        self.assertRedirects(
-            response,
-            f"{reverse('admin:login')}?next={self.URL}",
-            fetch_redirect_response=False,
-        )
 
     def test_lists_ips_and_logged_in_networks(self) -> None:
         self._record()
