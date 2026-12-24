@@ -100,7 +100,10 @@ It fails unless the `justfile` has the standard recipes, and `check`, `fix`, `ci
 `pyproject.toml`'s `[tool.repoutils.justfile]` lists what taxtracker leaves out on purpose.
 That's only `pyright`, as mypy type-checks the code.
 `just duplicate-code-check` (`repoutils check-duplicate-code`) runs pylint's duplicate-code check.
-It uses pylint's default of 20 similar lines, as no `[tool.repoutils.duplicate-code]` table lowers it.
+`pyproject.toml`'s `[tool.repoutils.duplicate-code]` has it check `src` and `tests` with `min-similarity-lines` of 8, the lowest value that passes.
+That value is a ratchet: lower it when a change removes duplicates, and never raise it to let a new copy in.
+If a copy fails the check and removing it would make the code worse, wrap it in `# pylint: disable=duplicate-code` and `# pylint: enable=duplicate-code` instead.
+`[tool.pylint.main]` leaves out the migrations, as Django writes them and they spell out each model's fields.
 `just check-agents-md` (`repoutils check-agents-md`) fails if `AGENTS.md` is over the 32 KiB that Codex reads.
 `just check-repoutils-group` fails unless `pyproject.toml`'s `repoutils` dependency group holds only repoutils, and `dev` includes it.
 `just check-labels` fails unless `pyproject.toml` defines the labels repoutils needs, such as `upgrade:repoutils`.

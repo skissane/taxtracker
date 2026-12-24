@@ -13,6 +13,7 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 
 from lifetracker.core import uptime_log
+from tests.admin_helpers import SuperuserPageTestsMixin
 
 if typing.TYPE_CHECKING:
     from django.test.client import _MonkeyPatchedWSGIResponse as TestResponse
@@ -231,8 +232,10 @@ def _table_rows(response: TestResponse) -> list[list[str]]:
     ]
 
 
-class UptimeReportAdminViewTests(TestCase):
+class UptimeReportAdminViewTests(SuperuserPageTestsMixin, TestCase):
     URL = "/admin/uptime/"
+    URL_NAME = "admin:uptime_report"
+    LINK_TEXT = "Uptime"
     NOW = UptimeReportCommandTests.NOW
 
     @override
@@ -251,30 +254,6 @@ class UptimeReportAdminViewTests(TestCase):
 
     def _rows(self, response: TestResponse) -> list[list[str]]:
         return _table_rows(response)
-
-    def test_url(self) -> None:
-        self.assertEqual(reverse("admin:uptime_report"), self.URL)
-
-    def test_top_bar_links_to_page_for_superusers_only(self) -> None:
-        link = f'<a href="{self.URL}">Uptime</a>'
-        self.assertContains(self.client.get(reverse("admin:index")), link, html=True)
-
-        staff = User.objects.create_user("staff", "s@example.com", "pass")
-        staff.is_staff = True
-        staff.save()
-        client = Client()
-        client.login(username="staff", password="pass")
-        self.assertNotContains(client.get(reverse("admin:index")), self.URL)
-        self.assertEqual(client.get(self.URL).status_code, 403)
-
-    def test_page_requires_login(self) -> None:
-        response = Client().get(self.URL)
-
-        self.assertRedirects(
-            response,
-            f"{reverse('admin:login')}?next={self.URL}",
-            fetch_redirect_response=False,
-        )
 
     def test_page_shows_report(self) -> None:
         log = uptime_log.UptimeLog(self.directory)

@@ -5,13 +5,14 @@ import zipfile
 from typing import override
 from unittest import mock
 
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 
 from lifetracker.taxtracker.admin import _attachment_date_warning
 from lifetracker.taxtracker.models import Attachment, FinancialYear, Item, ReceivedDocument
+from tests.admin_helpers import staff_client
 from tests.core.query_count import get_query_count
 from tests.taxtracker.test_archives import PDF_MAGIC, _make_fidelity_har, _make_zip_archive
 
@@ -207,16 +208,6 @@ class AdminLoginMixin(SimpleTestCase):
 
 
 class AdminViewTests(AdminLoginMixin, TestCase):
-    def _limited_client(self, username: str, *permission_codenames: str) -> Client:
-        user = User.objects.create_user(username, f"{username}@example.com", "password")
-        user.is_staff = True
-        user.save()
-        for codename in permission_codenames:
-            user.user_permissions.add(Permission.objects.get(codename=codename))
-        client = Client()
-        client.force_login(user)
-        return client
-
     def test_changelist(self) -> None:
         url = reverse("admin:taxtracker_financialyear_changelist")
         response = self.client.get(url)
@@ -243,7 +234,7 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         self.assertContains(response, second.title)
 
     def test_summary_view_requires_financialyear_view_permission(self) -> None:
-        client = self._limited_client("limited-summary")
+        client = staff_client("limited-summary")
         url = reverse("admin:taxtracker_financialyear_summary", args=[self.fy.pk])
         response = client.get(url)
         self.assertEqual(response.status_code, 403)
@@ -262,19 +253,19 @@ class AdminViewTests(AdminLoginMixin, TestCase):
         )
 
     def test_download_zip_view_requires_financialyear_view_permission(self) -> None:
-        client = self._limited_client("limited-zip")
+        client = staff_client("limited-zip")
         url = reverse("admin:taxtracker_financialyear_download_zip", args=[self.fy.pk])
         response = client.get(url)
         self.assertEqual(response.status_code, 403)
 
     def test_copy_to_new_year_requires_financialyear_add_permission(self) -> None:
-        client = self._limited_client("limited-copy-add", "view_financialyear")
+        client = staff_client("limited-copy-add", "view_financialyear")
         url = reverse("admin:taxtracker_financialyear_copy_to_new_year", args=[self.fy.pk])
         response = client.get(url)
         self.assertEqual(response.status_code, 403)
 
     def test_copy_to_new_year_requires_financialyear_view_permission(self) -> None:
-        client = self._limited_client("limited-copy-view", "add_financialyear")
+        client = staff_client("limited-copy-view", "add_financialyear")
         url = reverse("admin:taxtracker_financialyear_copy_to_new_year", args=[self.fy.pk])
         response = client.get(url)
         self.assertEqual(response.status_code, 403)
@@ -288,11 +279,11 @@ class AdminViewTests(AdminLoginMixin, TestCase):
             ("zip-no-item", ["view_financialyear", "view_attachment"]),
         ]:
             with self.subTest(codenames=codenames):
-                client = self._limited_client(username, *codenames)
+                client = staff_client(username, *codenames)
                 self.assertEqual(client.get(url).status_code, 403)
 
     def test_download_zip_view_allowed_with_view_permissions(self) -> None:
-        client = self._limited_client("zip-all", "view_financialyear", "view_item", "view_attachment")
+        client = staff_client("zip-all", "view_financialyear", "view_item", "view_attachment")
         url = reverse("admin:taxtracker_financialyear_download_zip", args=[self.fy.pk])
         response = client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -301,20 +292,20 @@ class AdminViewTests(AdminLoginMixin, TestCase):
             self.assertIn("index.md", zf.namelist())
 
     def test_download_multi_zip_requires_attachment_view_permission(self) -> None:
-        client = self._limited_client("multi-no-attachment", "view_financialyear", "view_item")
+        client = staff_client("multi-no-attachment", "view_financialyear", "view_item")
         url = reverse("admin:taxtracker_financialyear_download_multi_zip")
         self.assertEqual(client.get(url).status_code, 403)
         response = client.post(url, {"fy_ids": [self.fy.pk], "action": "view_index"})
         self.assertEqual(response.status_code, 403)
 
     def test_copy_to_new_year_requires_item_add_permission(self) -> None:
-        client = self._limited_client("copy-no-item", "view_financialyear", "add_financialyear")
+        client = staff_client("copy-no-item", "view_financialyear", "add_financialyear")
         url = reverse("admin:taxtracker_financialyear_copy_to_new_year", args=[self.fy.pk])
         self.assertEqual(client.post(url).status_code, 403)
         self.assertFalse(FinancialYear.objects.filter(year=2025).exists())
 
     def test_copy_to_new_year_allowed_with_add_permissions(self) -> None:
-        client = self._limited_client("copy-all", "view_financialyear", "add_financialyear", "add_item")
+        client = staff_client("copy-all", "view_financialyear", "add_financialyear", "add_item")
         url = reverse("admin:taxtracker_financialyear_copy_to_new_year", args=[self.fy.pk])
         response = client.post(url)
         self.assertEqual(response.status_code, 302)
@@ -984,33 +975,21 @@ class ImportArchiveViewTests(TestCase):
     # Permission checks
     # ------------------------------------------------------------------
 
-    def _limited_client(self, username: str, *permission_codenames: str) -> Client:
-        """Return a Client logged in as a staff user with only the given permissions."""
-        user = User.objects.create_user(username, f"{username}@b.com", "pass")
-        user.is_staff = True
-        user.save()
-        for codename in permission_codenames:
-            perm = Permission.objects.get(codename=codename)
-            user.user_permissions.add(perm)
-        client = Client()
-        client.login(username=username, password="pass")
-        return client
-
     def test_get_requires_item_change_permission(self) -> None:
         """Staff user without change_item permission should get 403."""
-        client = self._limited_client("limited1", "add_attachment")
+        client = staff_client("limited1", "add_attachment")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 403)
 
     def test_get_requires_attachment_add_permission(self) -> None:
         """Staff user without add_attachment permission should get 403."""
-        client = self._limited_client("limited2", "change_item")
+        client = staff_client("limited2", "change_item")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 403)
 
     def test_get_allowed_with_both_permissions(self) -> None:
         """Staff user with both change_item and add_attachment can access view."""
-        client = self._limited_client("limited3", "change_item", "add_attachment")
+        client = staff_client("limited3", "change_item", "add_attachment")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 200)
 
@@ -1175,32 +1154,20 @@ class ReceivedDocumentImportArchiveViewTests(TestCase):
     # Permission checks
     # ------------------------------------------------------------------
 
-    def _limited_client(self, username: str, *permission_codenames: str) -> Client:
-        """Return a Client logged in as a staff user with only the given permissions."""
-        user = User.objects.create_user(username, f"{username}@b.com", "pass")
-        user.is_staff = True
-        user.save()
-        for codename in permission_codenames:
-            perm = Permission.objects.get(codename=codename)
-            user.user_permissions.add(perm)
-        client = Client()
-        client.login(username=username, password="pass")
-        return client
-
     def test_get_requires_receiveddocument_add_permission(self) -> None:
         """Staff user without add_receiveddocument permission should get 403."""
-        client = self._limited_client("limited1", "add_attachment")
+        client = staff_client("limited1", "add_attachment")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 403)
 
     def test_get_requires_attachment_add_permission(self) -> None:
         """Staff user without add_attachment permission should get 403."""
-        client = self._limited_client("limited2", "add_receiveddocument")
+        client = staff_client("limited2", "add_receiveddocument")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 403)
 
     def test_get_allowed_with_both_permissions(self) -> None:
         """Staff with both add_receiveddocument and add_attachment can access."""
-        client = self._limited_client("limited3", "add_receiveddocument", "add_attachment")
+        client = staff_client("limited3", "add_receiveddocument", "add_attachment")
         response = client.get(self._import_url())
         self.assertEqual(response.status_code, 200)

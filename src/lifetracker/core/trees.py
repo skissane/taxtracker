@@ -1,26 +1,25 @@
-"""Shared behaviour for self-referential tree models (e.g. Item, Task).
+"""Shared fields and behaviour for self-referential tree models (e.g. Item, Task).
 
-`TreeNodeMixin` expects the model to have a nullable self-referential `parent`
-ForeignKey, a `title` and a `status` using `TreeNodeMixin.STATUS_CHOICES`.
+`TreeNode` is an abstract model with a `title`, a pending/done `status`,
+`notes` and an `order` among siblings. The model that subclasses it adds a
+nullable self-referential `parent` ForeignKey, as django-stubs would type one
+declared here as a `TreeNode` rather than the subclass.
 """
 
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
+from django.db import models
 
 CYCLE_MARKER = "…"
 
 
-class TreeNodeMixin:
+class TreeNode(models.Model):
     if TYPE_CHECKING:
-        # Provided by the model this is mixed into.
-        pk: Any
-        title: str
-        status: str
+        # Provided by the subclass.
         parent_id: Any
         parent: Any
-        _default_manager: Any
 
     # Foreign keys that __str__ follows besides `parent`, for querysets to select_related.
     str_select_related: tuple[str, ...] = ()
@@ -31,6 +30,21 @@ class TreeNodeMixin:
         (STATUS_PENDING, "Pending"),
         (STATUS_DONE, "Done"),
     ]
+
+    title = models.CharField(max_length=255)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+    )
+    notes = models.TextField(blank=True)
+    order = models.PositiveIntegerField(
+        default=0,
+        help_text="Order among siblings (lower numbers appear first).",
+    )
+
+    class Meta:
+        abstract = True
 
     @property
     def is_done(self) -> bool:
@@ -67,7 +81,7 @@ class TreeNodeMixin:
         """Raise ValidationError (on `parent`) if `parent` would create a cycle."""
         if self.parent_id is None or self.pk is None:
             return
-        manager = type(self)._default_manager
+        manager: Any = type(self)._default_manager
         # If the parent_id is unchanged from the persisted value, a cycle
         # already exists in the DB and we are not making it worse — skip
         # detection so that existing cycles don't block every subsequent save
@@ -87,7 +101,7 @@ class TreeNodeMixin:
             current_id = manager.filter(pk=current_id).values_list("parent_id", flat=True).first()
 
 
-def prefetch_ancestors(nodes: Iterable[TreeNodeMixin | None]) -> None:
+def prefetch_ancestors(nodes: Iterable[TreeNode | None]) -> None:
     """Load the ancestors of *nodes* with one query per tree level, however many nodes there are.
 
     Caches each node's `parent` (and each ancestor's), so `ancestor_titles()`

@@ -1,4 +1,3 @@
-from pathlib import Path
 from typing import Any, override
 
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -6,9 +5,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from lifetracker.core.attachments import AttachmentAutofillMixin
-from lifetracker.core.models import FileType, database_storage
-from lifetracker.core.trees import TreeNodeMixin
+from lifetracker.core.attachments import AttachmentBase
+from lifetracker.core.models import FileType
+from lifetracker.core.trees import TreeNode
 
 # The pk of the built-in "Generic" task type, created by a data migration.
 # Its name and (lack of) content_type are pinned by both a DB-level check
@@ -79,24 +78,13 @@ class TaskType(models.Model):
         return super().delete(*args, **kwargs)
 
 
-class Task(TreeNodeMixin, models.Model):
+class Task(TreeNode):
     parent = models.ForeignKey(
         "self",
         null=True,
         blank=True,
         on_delete=models.CASCADE,
         related_name="children",
-    )
-    title = models.CharField(max_length=255)
-    status = models.CharField(
-        max_length=20,
-        choices=TreeNodeMixin.STATUS_CHOICES,
-        default=TreeNodeMixin.STATUS_PENDING,
-    )
-    notes = models.TextField(blank=True)
-    order = models.PositiveIntegerField(
-        default=0,
-        help_text="Order among siblings (lower numbers appear first).",
     )
     task_type = models.ForeignKey(
         TaskType,
@@ -154,23 +142,8 @@ class Task(TreeNodeMixin, models.Model):
         return model is not None and model._base_manager.filter(pk=self.object_id).exists()
 
 
-class TaskAttachment(AttachmentAutofillMixin, models.Model):
+class TaskAttachment(AttachmentBase):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="attachments")
-    title = models.CharField(
-        max_length=255,
-        blank=True,
-        help_text="Leave blank to auto-populate from the uploaded file name.",
-    )
-    date = models.DateField(
-        null=True,
-        blank=True,
-        help_text=(
-            "Optional date for this attachment. "
-            "Leave blank to auto-extract from the filename, "
-            "or if no date can be found in the filename."
-        ),
-    )
-    notes = models.TextField(blank=True)
     file_type = models.ForeignKey(
         FileType,
         null=True,
@@ -179,7 +152,6 @@ class TaskAttachment(AttachmentAutofillMixin, models.Model):
         related_name="task_attachments",
         help_text="Type of the uploaded file.",
     )
-    file = models.FileField(storage=database_storage)
 
     class Meta:
         ordering = ["title"]
@@ -188,10 +160,4 @@ class TaskAttachment(AttachmentAutofillMixin, models.Model):
 
     @override
     def __str__(self) -> str:
-        if self.title:
-            label = self.title
-        elif self.file and self.file.name:
-            label = Path(self.file.name).name
-        else:
-            label = "(no file)"
-        return f"{label} ({self.task})"
+        return f"{self.file_label()} ({self.task})"

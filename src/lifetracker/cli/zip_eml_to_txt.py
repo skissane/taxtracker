@@ -1,10 +1,8 @@
 """Extract plain text from .eml files inside a ZIP archive into a new ZIP archive."""
 
-import email
-import zipfile
-from email import policy
-
 import click
+
+from lifetracker.cli.eml_zip import EmlHeaders, iter_eml_zip
 
 
 def convert_eml_zip_to_txt(input_zip_path: str, output_zip_path: str) -> int:
@@ -14,52 +12,35 @@ def convert_eml_zip_to_txt(input_zip_path: str, output_zip_path: str) -> int:
     Returns the number of .txt files written.
     """
     extracted = 0
-    with zipfile.ZipFile(input_zip_path, "r") as in_zip:
-        # Filter for .eml files in the archive
-        eml_files = [f for f in in_zip.namelist() if f.lower().endswith(".eml")]
+    for out_zip, filename, msg in iter_eml_zip(input_zip_path, output_zip_path, "Starting extraction..."):
+        # Extract the text/plain body.
+        # Safely traverses multipart/alternative and multipart/related structures
+        plain_text_part = msg.get_body(preferencelist=("plain",))
 
-        if not eml_files:
-            raise click.ClickException("No .eml files found in the input ZIP.")
+        # Skip the email if no text/plain body exists
+        if not plain_text_part:
+            click.echo(f"Skipped: {filename} (No text/plain body found)")
+            continue
 
-        # Open the output only once there are .eml files, so a ZIP without any leaves no output.
-        with zipfile.ZipFile(output_zip_path, "w", zipfile.ZIP_DEFLATED) as out_zip:
-            click.echo("Starting extraction...")
-            for filename in eml_files:
-                # Read the .eml file directly from the ZIP into memory
-                with in_zip.open(filename, "r") as f:
-                    msg = email.message_from_binary_file(f, policy=policy.default)
+        body = plain_text_part.get_content()
 
-                # Extract the text/plain body.
-                # Safely traverses multipart/alternative and multipart/related structures
-                plain_text_part = msg.get_body(preferencelist=("plain",))
+        headers = EmlHeaders.of(msg)
 
-                # Skip the email if no text/plain body exists
-                if not plain_text_part:
-                    click.echo(f"Skipped: {filename} (No text/plain body found)")
-                    continue
+        # Build the clean text structure combining headers and body
+        text_content = (
+            f"Subject: {headers.subject}\nFrom: {headers.sender}\n"
+            f"To: {headers.recipient}\nDate: {headers.date}\n{'-' * 40}\n\n{body}"
+        )
 
-                body = plain_text_part.get_content()
+        # Write the generated text directly into the output ZIP.
+        # Strip the .eml extension and add .txt
+        txt_filename = filename[:-4] + ".txt"
 
-                # Extract the headers
-                subject = msg.get("Subject", "No Subject")
-                sender = msg.get("From", "Unknown Sender")
-                recipient = msg.get("To", "Unknown Recipient")
-                date = msg.get("Date", "Unknown Date")
+        # encode the string to bytes before writing to the zip
+        out_zip.writestr(txt_filename, text_content.encode("utf-8"))
+        extracted += 1
 
-                # Build the clean text structure combining headers and body
-                text_content = (
-                    f"Subject: {subject}\nFrom: {sender}\nTo: {recipient}\nDate: {date}\n{'-' * 40}\n\n{body}"
-                )
-
-                # Write the generated text directly into the output ZIP.
-                # Strip the .eml extension and add .txt
-                txt_filename = filename[:-4] + ".txt"
-
-                # encode the string to bytes before writing to the zip
-                out_zip.writestr(txt_filename, text_content.encode("utf-8"))
-                extracted += 1
-
-                click.echo(f"Success: {txt_filename}")
+        click.echo(f"Success: {txt_filename}")
 
     return extracted
 
