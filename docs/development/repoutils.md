@@ -9,11 +9,11 @@ Read it before you upgrade repoutils, change a setting in `[tool.repoutils]`, or
 The repository checks and CI helpers come from [repoutils](https://github.com/sjktools/repoutils), formerly repotools.
 It's a dev dependency in its own `repoutils` dependency group, configured in `pyproject.toml`'s `[tool.repoutils]`.
 See its README for each command.
-Recipes that only check run `uv run repoutils <command>`.
-Some recipes run with a write-capable token or on a Dependabot branch.
-Those post PR comments and commit statuses, run `requirements-fix`, or manage the GitHub settings and secrets with an admin or Actions-write token.
-They use the justfile's `repoutils` variable, `uv run --project <the justfile's directory> --only-group repoutils repoutils`.
+Most recipes run it through the justfile's `repoutils` variable, `uv run --project <the justfile's directory> --only-group repoutils repoutils`.
 That installs only repoutils, hash-checked against `uv.lock`, and not the project or its other dependencies.
+So it's safe in the recipes that run with a write-capable token or on a Dependabot branch.
+Those post PR comments and commit statuses, run `requirements-fix`, or manage the GitHub settings and secrets with an admin or Actions-write token.
+The exceptions are `lint` and `duplicate-code-check`, which run `uv run --group dev repoutils`, as they need ruff and pylint.
 
 The workflows use repoutils' composite actions as `uses: sjktools/repoutils/.github/actions/<action>@v<version>`.
 They are:
