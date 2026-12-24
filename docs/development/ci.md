@@ -225,7 +225,8 @@ It posts no first comment while the PR adds none.
 ## Claude workflows
 
 `.github/workflows/claude.yml` runs claude-code-action when `@claude` is in certain places.
-Those are a PR or issue comment, a review comment, a submitted review, or the body of a newly opened or assigned issue.
+Those are a PR or issue comment, a review comment, a submitted review, or the body of a newly opened issue.
+It doesn't run when an issue is assigned, as `claude-code-action` checks the body for `@claude` only when the issue is opened.
 `claude-code-review.yml` reviews a PR when someone writes `@claude review` in a PR comment, a review comment or a submitted review.
 That someone must be the PR's owner, a member or a collaborator.
 It was ported from exolot, and `claude.yml` then skips such a request.
