@@ -53,12 +53,12 @@ That means `-> None` on each test and `setUp`, and types for fixtures, helpers a
 Generic classes need their type arguments.
 And a `# type: ignore` that no longer hides an error fails (`warn_unused_ignores`).
 
-Beyond `strict`, as in exolot, it sets `warn_unreachable` and `disallow_any_unimported`.
+Beyond `strict`, as in repoutils and exolot, it sets `warn_unreachable`, `disallow_any_unimported` and `disallow_any_decorated`.
 It also turns on the optional error codes in `enable_error_code`, such as `possibly-undefined` and `truthy-iterable`.
 So a `# type: ignore` needs an error code.
-It leaves off two settings that here are noise.
-`mutable-override` would flag every Django `Meta` and `ModelAdmin` attribute against django-stubs' types.
-`disallow_any_decorated` would flag Django's view decorators.
+`mutable-override` is on too, but off for the `admin`, `apps` and `models` modules and `admin_site`.
+There it would flag every Django `Meta`, `AppConfig` and `ModelAdmin` attribute against django-stubs' types.
+`disallow_any_decorated` is off for `tests/core/test_backup.py`, whose `@mock.patch` decorators make each test's type `Callable[..., None]`.
 It also enables `explicit-override`, so every method that overrides a base class's is marked `@override` (`from typing import override`).
 That includes `__str__`, `clean`, and a `ModelAdmin`'s or a `TestCase`'s `setUp`.
 Then a method whose base method is renamed or removed fails, instead of silently no longer being called.
@@ -112,6 +112,6 @@ When a test hits a warning:
 
 ## Linting
 
-Ruff checks the rules E, F, W, I, UP, TID252, PLC0415, RUF100 and TC005, with a line length of 120.
+Ruff checks the rules E, F, W, I, UP, TID252, PLC0415, PGH004, RUF100, RUF102 and TC005, with a line length of 120.
 It leaves out migrations.
 djlint uses `profile=django` and `indent=2`.

@@ -89,9 +89,9 @@ paths = ["src", "tests"]
 [tool.pylint.main]
 ignore = ["migrations"]
 
-# The suppression comments `just added-strings` points out when a PR adds them
-# (see AGENTS.md). Regexes rather than plain strings, so that only a comment
-# matches, not a string literal or test data naming one: only whole string
+# The suppression comments and `if TYPE_CHECKING:` blocks `just added-strings`
+# points out when a PR adds them (see AGENTS.md), taking repoutils' regexes.
+# Regexes rather than plain strings, so that only a comment matches, not a string literal or test data naming one: only whole string
 # literals (triple-quoted ones on one line too) come before the #, matched
 # possessively so a string isn't reread as shorter ones around a #, and the
 # comment can follow an earlier one, as in `# type: ignore # noqa`
@@ -114,6 +114,32 @@ message = "AGENTS.md asks not to suppress exolot's findings, and a ruff finding 
 regex = '''^(?:[^"'#]|"{3}(?:[^"\\]|\\.|"(?!""))*"{3}|'{3}(?:[^'\\]|\\.|'(?!''))*'{3}|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*+#(?:.*#)?\s*type:\s*ignore\b'''
 name = "# type: ignore"
 message = "please fix the type error instead, if you can"
+
+# coverage.py's default exclusions, which also allow no colon, no spaces, upper
+# case and a longer word, as in `#pragma:nocover`, `# PRAGMA NO COVER` or
+# `# pragma: no coverage`.
+[[tool.repoutils.added-strings.strings]]
+regex = '''^(?:[^"'#]|"{3}(?:[^"\\]|\\.|"(?!""))*"{3}|'{3}(?:[^'\\]|\\.|'(?!''))*'{3}|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*+#(?:.*#)?\s*(?i:pragma)[:\s]?\s*(?i:no)\s*(?i:cover)'''
+name = "# pragma: no cover"
+message = "please test the code instead, if you can"
+
+[[tool.repoutils.added-strings.strings]]
+regex = '''^(?:[^"'#]|"{3}(?:[^"\\]|\\.|"(?!""))*"{3}|'{3}(?:[^'\\]|\\.|'(?!''))*'{3}|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*+#(?:.*#)?\s*(?i:pragma)[:\s]?\s*(?i:no)\s*(?i:branch)'''
+name = "# pragma: no branch"
+message = "please test both branches instead, if you can"
+
+# mypy's inline configuration, which turns checks off for the whole file. mypy
+# reads it only from a line that starts with exactly `# mypy: `.
+[[tool.repoutils.added-strings.strings]]
+regex = '^# mypy: '
+name = "# mypy:"
+message = "please fix the file's type errors instead, if you can"
+
+# Formatted code has it on a line of its own.
+[[tool.repoutils.added-strings.strings]]
+regex = '^\s*if (typing\.)?TYPE_CHECKING\b'
+name = "if TYPE_CHECKING:"
+message = "please import at runtime, unless that makes an import cycle"
 
 # The standard recipes (`just check-justfile`) taxtracker leaves out on
 # purpose: pyright, as mypy type-checks it.
@@ -161,8 +187,8 @@ actions = ["SECRETS_EXPORT_KEY"]
 description = "Personal life tracker app"
 homepage = ""
 issues = true
-projects = true
-wiki = true
+projects = false
+wiki = false
 discussions = false
 pull-requests = true
 pull-request-creation = "collaborators"
@@ -178,23 +204,25 @@ require-web-commit-signoff = false
 # GITHUB_TOKEN stays read-only, as each job asks for what it needs, and
 # nothing opens or approves PRs with it. Only the owner works here, so every
 # outside contributor's fork PR waits for approval before its workflows run.
-# Retention stays at GitHub's default for a public repository. The OIDC
+# Artifacts and logs are kept for 30 days, as in exolot and netrecon. The OIDC
 # subject uses the repository's numeric ID, as repoutils' does.
 [tool.repoutils.actions-settings]
 allowed-actions = "all"
 default-token-permissions = "read"
 can-approve-pull-requests = false
 fork-pr-approval = "all-external-contributors"
-retention-days = 90
+retention-days = 30
 
 [tool.repoutils.actions-settings.oidc]
 immutable-subject = true
 
 # The security settings `repoutils security-settings` checks or changes.
-# CodeQL default setup raises code scanning alerts, which we dismiss where
-# they don't apply.
+# Private vulnerability reporting is free for a public repository, and the
+# only private channel for a security report. CodeQL default setup raises code
+# scanning alerts, which we dismiss where they don't apply.
 [tool.repoutils.security-settings]
-private-vulnerability-reporting = false
+private-vulnerability-reporting = true
+dependabot-alerts = true
 dependabot-security-updates = true
 codeql-default-setup = true
 secret-protection = true
@@ -232,16 +260,17 @@ allowed-tags = []
 
 # The rulesets `repoutils rulesets` checks or creates, each giving only what
 # differs from a new ruleset's defaults. master changes only by a squash-merged
-# PR whose test, check-and-build, coverage and screenshot checks passed on an
-# up-to-date head; admins can bypass.
+# PR whose CI passed on an up-to-date head: check-and-build, which fails unless
+# test succeeded (GitHub counts a skipped required check as passed, so it
+# can't just be skipped), and the rest of ci.yml. Admins may bypass that for a
+# PR, but nobody can push to master directly or delete it.
 [tool.repoutils.rulesets.main]
 include = ["~DEFAULT_BRANCH"]
-bypass = [{ role = "admin" }]
+bypass = [{ role = "admin", mode = "pull-request" }]
 
 [tool.repoutils.rulesets.main.rules]
 deletion = true
 non-fast-forward = true
-required-linear-history = true
 
 [tool.repoutils.rulesets.main.rules.pull-request]
 allowed-merge-methods = ["squash"]
@@ -254,7 +283,10 @@ required-status-checks = [
     { context = "coverage", app = "github-actions" },
     { context = "post-screenshots", app = "github-actions" },
     { context = "screenshots", app = "github-actions" },
-    { context = "test", app = "github-actions" },
+    # These three report on the PR, and fail if the PR breaks the command they run.
+    { context = "long-files", app = "github-actions" },
+    { context = "added-strings", app = "github-actions" },
+    { context = "post-patch-coverage", app = "github-actions" },
 ]
 
 # The issue and PR labels `repoutils labels` checks or creates (see AGENTS.md's
@@ -393,7 +425,7 @@ target-version = "py314"
 exclude = ["*/migrations/*.py"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "TID252", "PLC0415", "RUF100", "TC005"]
+select = ["E", "F", "W", "I", "UP", "TID252", "PLC0415", "PGH004", "RUF100", "RUF102", "TC005"]
 ignore = []
 
 [tool.ruff.lint.flake8-tidy-imports]
@@ -428,6 +460,7 @@ parallel = true
 exclude_also = ['if __name__ == "__main__":']
 show_missing = true
 skip_covered = false
+skip_empty = true
 
 [tool.uv]
 # Older uv writes uv.lock in an older format; keep CI's and the Dockerfile's pin
@@ -447,20 +480,20 @@ files = ["src", "scripts", "tests", "screenshot_tests"]
 # one module name (otherwise scripts/github_comments.py is both `github_comments` and `scripts.github_comments`).
 mypy_path = "src"
 explicit_package_bases = true
-# Beyond --strict, as in skissane/exolot: unreachable code, unimported types
-# that would be Any, and the optional error codes below. explicit-override
-# makes every method that overrides one say so with @override, so one that
-# stops overriding (the base renamed or removed it) is an error rather than
-# silently dead. Not mutable-override, which flags every Django Meta and
-# ModelAdmin attribute against django-stubs' types, or disallow_any_decorated,
-# which flags Django's view decorators.
+# Beyond --strict, as in repoutils and skissane/exolot: unreachable code,
+# unimported types that would be Any, decorated functions whose type has Any,
+# and the optional error codes below. explicit-override makes every method that
+# overrides one say so with @override, so one that stops overriding (the base
+# renamed or removed it) is an error rather than silently dead.
 warn_unreachable = true
 disallow_any_unimported = true
+disallow_any_decorated = true
 enable_error_code = [
     "deprecated",
     "exhaustive-match",
     "explicit-override",
     "ignore-without-code",
+    "mutable-override",
     "possibly-undefined",
     "redundant-expr",
     "redundant-self",
@@ -476,6 +509,18 @@ ignore_errors = true
 [[tool.mypy.overrides]]
 module = ["boto3", "botocore.*", "django_google_sso", "django_google_sso.*", "gunicorn.*", "pdfkit"]
 ignore_missing_imports = true
+
+# Django reads AppConfig, AdminSite, ModelAdmin and Meta attributes as
+# declarative options, whose values narrow the unions django-stubs declares, so
+# mutable-override flags every one of them (as in skissane/netrecon).
+[[tool.mypy.overrides]]
+module = ["lifetracker.admin_site", "lifetracker.*.admin", "lifetracker.*.apps", "lifetracker.*.models"]
+disable_error_code = ["mutable-override"]
+
+# A test method that `@mock.patch` decorates becomes `Callable[..., None]`.
+[[tool.mypy.overrides]]
+module = ["tests.core.test_backup"]
+disallow_any_decorated = false
 
 [tool.django-stubs]
 django_settings_module = "lifetracker.settings"

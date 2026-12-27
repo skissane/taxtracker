@@ -85,3 +85,57 @@ def test_type_ignore_matches(line: str) -> None:
 @pytest.mark.parametrize("line", [*(s.format("type: ignore") for s in NOT_COMMENTS), "x = f()  # type: ignored here"])
 def test_type_ignore_does_not_match(line: str) -> None:
     assert not rules()["# type: ignore"].matches(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "if x:  # pragma: no cover",
+        "    raise  # pragma: no cover - unreachable",
+        "if x:  #pragma:nocover",
+        "if x:  # PRAGMA NO COVER",
+        "if x:  # pragma: no coverage",
+        "x = 1  # noqa: E501 # pragma: no cover",
+    ],
+)
+def test_pragma_no_cover_matches(line: str) -> None:
+    assert rules()["# pragma: no cover"].matches(line)
+
+
+@pytest.mark.parametrize("line", [*(s.format("pragma: no cover") for s in NOT_COMMENTS), "if x:  # pragma: no branch"])
+def test_pragma_no_cover_does_not_match(line: str) -> None:
+    assert not rules()["# pragma: no cover"].matches(line)
+
+
+@pytest.mark.parametrize("line", ["if x:  # pragma: no branch", "while x:  #pragma:nobranch"])
+def test_pragma_no_branch_matches(line: str) -> None:
+    assert rules()["# pragma: no branch"].matches(line)
+
+
+@pytest.mark.parametrize("line", [*(s.format("pragma: no branch") for s in NOT_COMMENTS), "if x:  # pragma: no cover"])
+def test_pragma_no_branch_does_not_match(line: str) -> None:
+    assert not rules()["# pragma: no branch"].matches(line)
+
+
+@pytest.mark.parametrize("line", ["# mypy: ignore-errors", "# mypy: disable-error-code=misc"])
+def test_mypy_directive_matches(line: str) -> None:
+    assert rules()["# mypy:"].matches(line)
+
+
+# mypy reads its inline configuration only from a line that starts with exactly `# mypy: `.
+@pytest.mark.parametrize(
+    "line",
+    ['x = "# mypy: ignore-errors"', "x = 1  # mypy: ignore-errors", "    # mypy: ignore-errors", "#mypy: strict"],
+)
+def test_mypy_directive_does_not_match(line: str) -> None:
+    assert not rules()["# mypy:"].matches(line)
+
+
+@pytest.mark.parametrize("line", ["if TYPE_CHECKING:", "    if TYPE_CHECKING:", "if typing.TYPE_CHECKING:"])
+def test_type_checking_matches(line: str) -> None:
+    assert rules()["if TYPE_CHECKING:"].matches(line)
+
+
+@pytest.mark.parametrize("line", ['x = "if TYPE_CHECKING:"', "# if TYPE_CHECKING:", "if TYPE_CHECKING_X:"])
+def test_type_checking_does_not_match(line: str) -> None:
+    assert not rules()["if TYPE_CHECKING:"].matches(line)

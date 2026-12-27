@@ -13,6 +13,7 @@ As in repoutils' standard `ci.yml`, the work is split into three jobs.
 Then it builds and smoke-tests the Docker image.
 `coverage` runs the tests under coverage beside them.
 `build` waits on `test`, but `coverage` doesn't, so a PR gets its coverage report sooner.
+`build` still runs when `test` fails, and then fails at once, so `master`'s ruleset needs to require only `check-and-build`.
 `just ci` is maintained by hand, so when you change those jobs' other steps in `ci.yml`, change the `ci` recipe to match.
 A top-level `concurrency` group per PR cancels a PR's earlier run when it gets a new push.
 Every other run gets a group of its own, so each `master` commit's run finishes.
@@ -210,7 +211,8 @@ It never fails the job over long files, only if the report can't be made or post
 
 ## Added suppressions report
 
-`just added-strings` (`repoutils added-strings`) lists the `NOSONAR`, `# noqa` and `# type: ignore` comments the working tree adds.
+`just added-strings` (`repoutils added-strings`) lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch` and file-level `# mypy:` comments the working tree adds.
+It lists `if TYPE_CHECKING:` blocks too.
 It compares with its merge base with `--base`, which defaults to `origin/$GITHUB_BASE_REF`, else `origin/master`.
 That makes the rule against suppressing exolot's findings (see [AGENTS.md](../../AGENTS.md#exolot-findings)) easy to check.
 `pyproject.toml`'s `[tool.repoutils.added-strings]` gives each as a regex.

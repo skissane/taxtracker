@@ -80,7 +80,7 @@ just patch-coverage         # Then the changed lines the tests miss, against the
 just screenshots            # Screenshot the admin pages, light and dark, into screenshots/
 just exolot --exit-zero     # SonarQube analysis (extra arguments go to exolot)
 just long-files             # Files over the line limit, changed ones first
-just added-strings          # NOSONAR, noqa and type: ignore comments the branch adds
+just added-strings          # Suppression comments and TYPE_CHECKING blocks the branch adds
 just lint                   # ruff (and `just templates-lint` for djlint)
 just mypy                   # Type-check src, scripts, tests and screenshot_tests
 uv run lifetracker-cli --help   # CLI utilities (email/PDF/zip helpers)
@@ -151,7 +151,7 @@ CI posts it to PRs too (see [Long files report](docs/development/ci.md#long-file
 
 ### Added suppressions
 
-`just added-strings` lists the `NOSONAR`, `# noqa` and `# type: ignore` comments the working tree adds.
+`just added-strings` lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch` and file-level `# mypy:` comments the working tree adds, and `if TYPE_CHECKING:` blocks.
 CI posts it to PRs too (see [Added suppressions report](docs/development/ci.md#added-suppressions-report)).
 The report is for information only, so keep each added suppression that's actually needed, with no reply or explanation, and remove the rest.
 

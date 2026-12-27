@@ -101,8 +101,10 @@ Don't add a script to `scripts/` instead.
 
 `pyproject.toml`'s `[tool.repoutils]` declares the repository's settings, as exolot's does.
 It declares the labels, and the repository, Actions and security settings.
-It declares `master`'s ruleset, `main`, which allows squash merges only, and lets admins bypass it.
-The ruleset requires the `test`, `check-and-build`, `coverage`, `screenshots` and `post-screenshots` checks on an up-to-date head.
+It declares `master`'s ruleset, `main`, which allows squash merges only, and lets admins bypass it for a PR.
+The ruleset requires the `check-and-build`, `coverage`, `screenshots` and `post-screenshots` checks on an up-to-date head.
+It requires the PR reports `long-files`, `added-strings` and `post-patch-coverage` too, which fail only if the report can't be made or posted.
+`check-and-build` fails when `test` does, so the ruleset doesn't name `test`.
 It also declares the `autofix`, `uv-bump`, `just-bump` and `dependabot-merge` environments, which only `master` can deploy to.
 `just github-settings-check` (`repoutils github-settings check`) checks that the repository matches them.
 It checks the secrets `[tool.repoutils.secrets]` lists too.
