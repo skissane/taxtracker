@@ -16,7 +16,7 @@ proxy redirects a logged-out visit to the bare domain.
 
 from collections.abc import Callable
 from functools import wraps
-from typing import Any
+from typing import Concatenate
 
 from django.http import Http404, HttpRequest
 from django.http.response import HttpResponseBase
@@ -26,9 +26,11 @@ from django_google_sso import conf, views
 app_name = "django_google_sso"
 
 
-def _require_sso_enabled(view: Callable[..., HttpResponseBase]) -> Callable[..., HttpResponseBase]:
+def _require_sso_enabled[**P](
+    view: Callable[Concatenate[HttpRequest, P], HttpResponseBase],
+) -> Callable[Concatenate[HttpRequest, P], HttpResponseBase]:
     @wraps(view)
-    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+    def wrapper(request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs) -> HttpResponseBase:
         if not conf.GOOGLE_SSO_ENABLED:
             raise Http404("Google SSO is not enabled.")
         return view(request, *args, **kwargs)
@@ -36,9 +38,11 @@ def _require_sso_enabled(view: Callable[..., HttpResponseBase]) -> Callable[...,
     return wrapper
 
 
-def _admin_next_only(view: Callable[..., HttpResponseBase]) -> Callable[..., HttpResponseBase]:
+def _admin_next_only[**P](
+    view: Callable[Concatenate[HttpRequest, P], HttpResponseBase],
+) -> Callable[Concatenate[HttpRequest, P], HttpResponseBase]:
     @wraps(view)
-    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+    def wrapper(request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs) -> HttpResponseBase:
         next_url = request.GET.get("next")
         if next_url is not None and not next_url.startswith(reverse("admin:index")):
             # Without it, the library goes to GOOGLE_SSO_NEXT_URL, the admin index.

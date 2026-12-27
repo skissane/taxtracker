@@ -54,20 +54,36 @@ jobs:
           LIFETRACKER_REQUIRE_ENVOY: "1"
 
   # Every check, then the Docker image that publish pushes and deploy deploys.
-  # Its if: checks needs.test.result itself, as test's ancestor dependabot-fix
-  # is skipped on most runs (see AGENTS.md's Pitfalls).
+  # main's ruleset requires this check by name (see pyproject.toml), as in
+  # repoutils.
+  #
+  # It runs even when test fails or is skipped, and then fails itself, as
+  # GitHub counts a skipped job as passing the check that main's ruleset
+  # requires. So the ruleset needs to name only this job, and not test. Its if:
+  # can't leave out !cancelled(), as test's ancestor dependabot-fix is skipped
+  # on most runs (see AGENTS.md's Pitfalls).
+  #
+  # It skips only once dependabot-push has pushed dependabot-fix's commit, so
+  # if that push fails, this job fails on the skipped tests, rather than every
+  # required check passing for a head that nothing tested.
   build:
-    # main's ruleset requires this check by name (see pyproject.toml), as in
-    # repoutils.
     name: check-and-build
-    needs: test
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    needs: [dependabot-push, test]
+    if: ${{ !cancelled() && needs.dependabot-push.result != 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
 
     steps:
+      - name: Check that the tests succeeded
+        if: ${{ needs.test.result != 'success' }}
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "::error::test: $TEST_RESULT"
+          exit 1
+
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -444,7 +460,7 @@ jobs:
           path: ${{ runner.temp }}/step-summaries/
           if-no-files-found: ignore
 
-  # Lists the suppression comments a PR adds (NOSONAR, noqa, type: ignore; see
+  # Lists the suppression comments and TYPE_CHECKING blocks a PR adds (see
   # pyproject.toml's [tool.repoutils.added-strings]), for information only, in
   # the job summary and as a github-actions[bot] comment that later runs edit.
   # Like long-files: posts only on same-repo, non-Dependabot PRs, and only once
