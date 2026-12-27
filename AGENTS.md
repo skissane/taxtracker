@@ -151,7 +151,7 @@ CI posts it to PRs too (see [Long files report](docs/development/ci.md#long-file
 
 ### Added suppressions
 
-`just added-strings` lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma:` and `# mypy:` comments the working tree adds, and `if TYPE_CHECKING:` blocks.
+`just added-strings` lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch` and file-level `# mypy:` comments the working tree adds, and `if TYPE_CHECKING:` blocks.
 CI posts it to PRs too (see [Added suppressions report](docs/development/ci.md#added-suppressions-report)).
 The report is for information only, so keep each added suppression that's actually needed, with no reply or explanation, and remove the rest.
 

@@ -211,7 +211,7 @@ It never fails the job over long files, only if the report can't be made or post
 
 ## Added suppressions report
 
-`just added-strings` (`repoutils added-strings`) lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch` and `# mypy:` comments the working tree adds.
+`just added-strings` (`repoutils added-strings`) lists the `NOSONAR`, `# noqa`, `# type: ignore`, `# pragma: no cover`, `# pragma: no branch` and file-level `# mypy:` comments the working tree adds.
 It lists `if TYPE_CHECKING:` blocks too.
 It compares with its merge base with `--base`, which defaults to `origin/$GITHUB_BASE_REF`, else `origin/master`.
 That makes the rule against suppressing exolot's findings (see [AGENTS.md](../../AGENTS.md#exolot-findings)) easy to check.
