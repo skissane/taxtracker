@@ -302,7 +302,7 @@ wheels = [
 
 [[package]]
 name = "django-google-sso"
-version = "10.0.0"
+version = "11.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
@@ -311,9 +311,9 @@ dependencies = [
     { name = "google-auth-oauthlib" },
     { name = "loguru" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/43/27/97b8231bdf6ef85ec17ed9b89747c31cddb01f775c582e851eaf08ae1719/django_google_sso-10.0.0.tar.gz", hash = "sha256:777730876039cfe0c4b29e33374e9e7a84a06d0433c73d7353dd4f88742b546f", size = 130639, upload-time = "2026-06-17T15:58:21.794Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/ac/a0aeab7561c1d019a0b6f4d4f2ca5dca6122c63af927706f2fc428bf5e0c/django_google_sso-11.0.0.tar.gz", hash = "sha256:8e7b64f46eeee3d5e84f17016769e5f69272ca247b85e06d26e2c265fd37e222", size = 133651, upload-time = "2026-12-18T13:29:16.337Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/7e/dfc5400f1f65a523d0f048cae9251b1aff72c4eaf44a0918bfb39ddea6a6/django_google_sso-10.0.0-py3-none-any.whl", hash = "sha256:8212f60eeb63da259e4c254f52dfffd139e6e14251a98dc45edf68c7d4a40c8a", size = 34237, upload-time = "2026-06-17T15:58:20.737Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/07/95b8701f99289c604262d5eb16964344ecd4eb4e69c581e1c9a4a5774a1d/django_google_sso-11.0.0-py3-none-any.whl", hash = "sha256:5df9a21633ceb582dfe10f89ba62ad4c7f1b3cc0d143ea528c1995bbce713619", size = 37159, upload-time = "2026-12-18T13:29:15.291Z" },
 ]
 
 [[package]]
@@ -656,7 +656,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.45.0" },
     { name = "click", specifier = ">=8.5.1" },
     { name = "django", specifier = ">=6.1.4" },
-    { name = "django-google-sso", specifier = ">=10.0.0" },
+    { name = "django-google-sso", specifier = ">=11.0.0" },
     { name = "django-ninja", specifier = ">=1.8.0" },
     { name = "django-stubs-ext", specifier = ">=6.1.3" },
     { name = "gunicorn", specifier = ">=27.0.1" },
