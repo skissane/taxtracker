@@ -684,7 +684,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.7" },
 ]
 repoutils = [{ name = "repoutils", specifier = ">=0.7.0" }]
-screenshots = [{ name = "playwright", specifier = ">=1.66.0" }]
+screenshots = [{ name = "playwright", specifier = ">=1.66.1" }]
 
 [[package]]
 name = "loguru"
