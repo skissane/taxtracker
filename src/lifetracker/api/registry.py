@@ -17,6 +17,7 @@ from collections.abc import Mapping
 
 from ninja import Schema
 
+from lifetracker.mailtracker.api import MailAccountOut, MailAttachmentOut, MailLabelOut, MailMessageOut
 from lifetracker.taxtracker.api import FinancialYearOut
 
 
@@ -58,6 +59,10 @@ MODELS: Mapping[str, Exposed | Excluded] = {
     "tasktracker.TaskType": Excluded(_NOT_YET),
     "tasktracker.Task": Excluded(_NOT_YET),
     "tasktracker.TaskAttachment": Excluded(_NOT_YET),
+    "mailtracker.MailAccount": Exposed(MailAccountOut),
+    "mailtracker.MailLabel": Exposed(MailLabelOut),
+    "mailtracker.MailMessage": Exposed(MailMessageOut),
+    "mailtracker.MailAttachment": Exposed(MailAttachmentOut),
 }
 
 # Fields that must never be in a schema, whatever their model's entry says.

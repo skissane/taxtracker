@@ -14,7 +14,7 @@ They are the uv version of each `setup-uv` and `setup-uv-just` step in the workf
 ## Package layout
 
 `src/lifetracker/` is the Django project (settings, urls).
-It contains three apps, and two packages that aren't apps:
+It contains four apps, and two packages that aren't apps:
 
 - `src/lifetracker/core/` (label `core`) is generic infrastructure that any future module can reuse.
   It's listed in more detail below.
@@ -24,6 +24,9 @@ It contains three apps, and two packages that aren't apps:
   More modules, such as banking, portfolio or insurance, may be added as siblings of `taxtracker` under `lifetracker` in future.
 - `src/lifetracker/tasktracker/` (label `tasktracker`) is the task-tracking module.
   It has `TaskType`, `Task` and `TaskAttachment`, with plain admin views and no custom templates.
+- `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
+  It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailMessage` and `MailAttachment`.
+  It has plain admin views and its REST API endpoints (`mailtracker/api.py`).
 - `src/lifetracker/api/` is not an app, but holds the REST API (see [REST API](rest-api.md)).
   `api/main.py` has its `NinjaAPI`, which adds each module's router.
   `api/pagination.py` has the page shape its lists share.
@@ -61,7 +64,8 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 `core/tree_admin.py` uses that for changelists, and for `parent` list filters, which offer only the nodes that are some row's parent.
 
 `taxtracker` and `tasktracker` depend on `core`, through their attachments' `file_type` FK and `DatabaseStorage`.
-`core` depends on neither, and they don't depend on each other.
+`mailtracker` doesn't depend on `core` yet.
+`core` depends on none of the modules, and they don't depend on each other.
 
 ## Models
 
@@ -104,6 +108,19 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 - **`TaskAttachment`** (tasktracker) is a file attached to a `Task`, stored with `DatabaseStorage`.
   It subclasses the same `AttachmentBase` as `Attachment`.
   Its admin form (`TaskAttachmentForm`) uses the same `core.forms.FlexibleDateField`.
+
+- **`MailAccount`** (mailtracker) is a mailbox whose messages' metadata is synced, with its provider and how many days back a sync looks (`lookback_days`).
+  Gmail is the only provider so far.
+  The mailtracker models hold only provider-neutral fields, so another provider can be added without migrating them.
+  Each provider's connection details are to go in a model of its own, one-to-one with `MailAccount`.
+- **`MailLabel`** (mailtracker) is whatever a provider groups mail by, such as a Gmail label, an IMAP folder or a Microsoft category.
+  Its `label_id` is unique within its account.
+- **`MailMessage`** (mailtracker) is one message's headers and flags, with its labels (many-to-many).
+  Its `provider_message_id` is unique within its account.
+  `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
+  `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
+  Its admin is read-only, as only syncing writes messages.
+- **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
 
 ## File storage
 
