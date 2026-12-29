@@ -17,13 +17,22 @@
 {% endblock breadcrumbs %}
 {% block content %}
   <p>
-    Load the metadata of the messages received in the last few days.
+    Load the metadata of new messages, and update the read status and labels of those already loaded.
+    The sync runs in the background, and its page shows how it's going.
     {% if account.last_synced_at %}
       Last synced {{ account.last_synced_at }}.
     {% else %}
       Never synced.
     {% endif %}
   </p>
+  {% if running %}
+    <p>
+      A sync is already running:
+      <a href="{% url 'admin:mailtracker_mailsyncrun_change' running.pk %}">{{ running }}</a>.
+    </p>
+  {% elif not account.sync_cursor %}
+    <p>This sync will be full, as there's been no sync to carry on from.</p>
+  {% endif %}
   <form method="post">
     {% csrf_token %}
     {{ form.as_div }}

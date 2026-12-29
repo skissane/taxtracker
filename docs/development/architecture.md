@@ -67,7 +67,7 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 `core/tree_admin.py` uses that for changelists, and for `parent` list filters, which offer only the nodes that are some row's parent.
 
 `taxtracker` and `tasktracker` depend on `core`, through their attachments' `file_type` FK and `DatabaseStorage`.
-`mailtracker` depends on `core` only for `core/encryption.py`.
+`mailtracker` depends on `core` only for `core/encryption.py`, and `core/idle_watchdog.py`'s `record_request()`.
 `core` depends on none of the modules, and they don't depend on each other.
 
 ## Models
@@ -126,6 +126,10 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   Its admin is read-only, as only syncing writes messages.
   Its page links to the message in Gmail's web UI, by the API's message id, which Gmail still accepts in `#all/` URLs though that isn't documented.
 - **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
+- **`MailSyncRun`** (mailtracker) is one sync of an account: its kind (full or incremental), status, times and heartbeat.
+  It also holds its counts of messages fetched, new, updated and gone, and the provider's quota units it used.
+  A constraint allows one running run per account.
+  Its admin is read-only, and a running run's page reloads itself every few seconds.
 - **`GmailConnection`** (mailtracker) is one-to-one with a Gmail `MailAccount`.
   It holds the account's OAuth client, and the refresh token the owner granted.
   The client ID and Google Cloud project ID are plain text, but the client secret and refresh token are encrypted.
@@ -152,22 +156,48 @@ An `invalid_grant` there sets `needs_reconnect`, which the account's list and pa
 
 ### Mail sync
 
-The account page's **Sync now** button (`sync_view`) asks how many days back to look, defaulting to the account's `lookback_days`, and syncs in the request.
+The account page's **Sync now** button (`sync_view`) asks whether to sync in full and how many days back, defaulting to the account's `lookback_days`.
+It then starts the sync in the background with `mailtracker/sync_runs.py`'s `start()`, and redirects to the new `MailSyncRun`'s page.
+If the account is already syncing, it redirects to that run instead.
+The account page lists the account's five latest runs.
+
+`start()` runs the sync in a daemon thread of the gunicorn worker, as a full sync can take minutes.
+A second thread sets the run's `heartbeat_at` every 10 seconds, and touches the idle watchdog's request file, so the Machine isn't stopped mid-sync.
+A run killed with its process, such as by a deploy, stops beating.
+After 2 minutes without a heartbeat it shows as stopped, and the account's next `start()` or Sync now page marks it failed.
+
 `mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
 The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses.
 So another provider needs its own adapter and connection model, and `sync_view` to pick them for its accounts, but no change to the engine.
-The engine reads everything from the adapter first, then writes in one transaction.
-So a failed sync leaves the synced data and `last_synced_at` as they were, and records why in `last_sync_error`.
-The one other write is `gmail.access_token()` setting `needs_reconnect` when Google refuses the refresh token.
-Reading first also keeps the database unlocked while the provider is slow.
+A full sync checks every message received in the run's window.
+An incremental sync asks the adapter what changed since the account's `sync_cursor`, which the last successful sync stored.
+It falls back to a full sync of `lookback_days` when there's no cursor, or the provider has expired it.
+It stores newly added messages, updates stored ones that changed, and ignores changes to messages it never stored.
+
+The engine fetches and writes 100 messages at a time, each batch in its own transaction, updating the run's progress.
+So the database isn't locked while the provider is slow.
 It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
-It updates the read status and labels of messages it already has, and marks those in the window that the provider no longer lists as `gone`.
+It updates the read status and labels of messages it already has.
+Only once every batch is done does it mark messages `gone`, store the new cursor and set `last_synced_at`.
+A full sync marks those in the window that the provider no longer lists.
+An incremental one marks those the provider deleted or now leaves out, such as ones moved to the trash.
+A failed sync keeps the batches it wrote, and records why on the run and in `last_sync_error`.
+It keeps the old cursor, so the next sync checks the same changes again.
+`gmail.access_token()` also writes, setting `needs_reconnect` when Google refuses the refresh token.
 `sync.set_labels()` refuses a label of another account, as the many-to-many can't.
 
 The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
 It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
 It fetches messages already stored with `format=minimal`.
-It fetches them in batch requests of 50, retrying with exponential backoff those that get a 429, 500, 502, 503 or 504, or a 403 with `rateLimitExceeded` or `userRateLimitExceeded`.
+For an incremental sync, it reads `history.list` from the cursor, which is the mailbox's `historyId`, and treats a 404 there as an expired cursor.
+It fetches messages in batch requests of 50.
+
+Gmail allows each user 6,000 quota units a minute, and a message costs 20 units, or 60 with `format=full`.
+So the adapter's `_Quota` paces requests to at most 5,000 units in any minute.
+It counts the units each request costs, and waits until a request fits in the last minute's budget.
+The adapter retries a 429, 500, 502, 503 or 504 with exponential backoff, waiting up to 64 seconds at a time, over three minutes in all.
+It retries a 403 the same way when its reason is `rateLimitExceeded`, `userRateLimitExceeded` or `quotaExceeded`, or its status is `RESOURCE_EXHAUSTED`.
+A run records the units used, and the time spent waiting, for quota and after errors.
 
 ## File storage
 

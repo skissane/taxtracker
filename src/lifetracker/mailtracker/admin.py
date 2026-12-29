@@ -1,3 +1,4 @@
+import datetime
 from typing import Any, override
 
 from django import forms
@@ -9,12 +10,19 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
 from lifetracker.core.encryption import DecryptionError
-from lifetracker.mailtracker import gmail, sync
+from lifetracker.mailtracker import gmail, sync, sync_runs
 from lifetracker.mailtracker.gmail_sync import GmailAdapter
-from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
+from lifetracker.mailtracker.models import (
+    GmailConnection,
+    MailAccount,
+    MailAttachment,
+    MailLabel,
+    MailMessage,
+    MailSyncRun,
+)
 
 # The session's record of an authorization in progress: the account's pk, and
 # gmail.start's state and code verifier.
@@ -147,10 +155,37 @@ class GmailConnectionInline(admin.StackedInline[GmailConnection, MailAccount]):
         return format_html('{} <a class="button" href="{}">{}</a>{}', obj.status(), url, label, note)
 
 
+# Runs the account page lists.
+_RECENT_RUNS = 5
+
+
 class SyncForm(forms.Form):
-    lookback_days = forms.IntegerField(
-        min_value=1, max_value=32767, help_text="For this sync only; the account's own setting is unchanged."
+    full = forms.BooleanField(
+        label="Full sync",
+        required=False,
+        help_text=(
+            "Check every message in the window, rather than only what changed since the last sync."
+            " A sync is full anyway when there's been no sync yet, or the last was too long ago."
+        ),
     )
+    lookback_days = forms.IntegerField(
+        min_value=1,
+        max_value=32767,
+        help_text="For a full sync, this time only; the account's own setting is unchanged.",
+    )
+
+
+def _duration(value: datetime.timedelta | None) -> str:
+    if value is None:
+        return "-"
+    seconds = round(value.total_seconds())
+    return f"{seconds // 60} min {seconds % 60} s" if seconds >= 60 else f"{seconds} s"
+
+
+def _run_progress(run: MailSyncRun) -> str:
+    if run.status == MailSyncRun.Status.RUNNING:
+        return f"{run.fetched} of {run.to_fetch} fetched"
+    return sync.summary(run)
 
 
 @admin.register(MailAccount)
@@ -159,10 +194,48 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
     list_filter = ("provider",)
     list_select_related = ("gmail_connection",)
     search_fields = ("email", "display_name")
-    fields = ("email", "display_name", "provider", "lookback_days", "last_synced_at", "last_sync_error")
+    fields = (
+        "email",
+        "display_name",
+        "provider",
+        "lookback_days",
+        "last_synced_at",
+        "last_sync_error",
+        "recent_syncs",
+    )
     # Sync sets these.
-    readonly_fields = ("last_synced_at", "last_sync_error")
+    readonly_fields = ("last_synced_at", "last_sync_error", "recent_syncs")
     inlines = [GmailConnectionInline]
+
+    @admin.display(description="Recent syncs")
+    def recent_syncs(self, obj: MailAccount) -> str:
+        if obj._state.adding:
+            return "-"
+        runs = list(obj.sync_runs.all()[:_RECENT_RUNS])
+        if not runs:
+            return "Never synced."
+        rows = format_html_join(
+            "",
+            '<tr><td><a href="{}">{}</a></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>',
+            (
+                (
+                    reverse("admin:mailtracker_mailsyncrun_change", args=[run.pk]),
+                    timezone.localtime(run.started_at).strftime("%Y-%m-%d %H:%M"),
+                    run.get_kind_display(),
+                    run.outcome(),
+                    _duration(run.duration()),
+                    _run_progress(run),
+                )
+                for run in runs
+            ),
+        )
+        all_url = reverse("admin:mailtracker_mailsyncrun_changelist") + f"?account__id__exact={obj.pk}"
+        return format_html(
+            "<table><thead><tr><th>Started</th><th>Kind</th><th>Status</th><th>Took</th><th>Result</th></tr></thead>"
+            '<tbody>{}</tbody></table><p><a href="{}">All syncs</a></p>',
+            rows,
+            all_url,
+        )
 
     @admin.display(description="Connection")
     def connection_status(self, obj: MailAccount) -> str:
@@ -203,7 +276,9 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
         return account
 
     def sync_view(self, request: HttpRequest, account_id: int) -> HttpResponse:
-        """Sync the account's recent messages from its provider, after asking how far back."""
+        """Start syncing the account's messages from its provider in the
+        background, after asking whether in full and how far back, then show
+        the run."""
         account = self._changeable_account(request, account_id)
         change_url = reverse("admin:mailtracker_mailaccount_change", args=[account.pk])
         found = GmailConnection.objects.filter(account=account).first()
@@ -214,18 +289,22 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
         connection = found
         form = SyncForm(request.POST or None, initial={"lookback_days": account.lookback_days})
         if request.method == "POST" and form.is_valid():
-            try:
-                result = sync.sync(account, lambda: GmailAdapter(connection), form.cleaned_data["lookback_days"])
-            except sync.SyncError as e:
-                messages.error(request, f"Syncing {account} failed: {e}")
-            else:
-                messages.success(request, f"Synced {account}: {result}.")
-            return redirect(change_url)
+            run, started = sync_runs.start(
+                account,
+                lambda: GmailAdapter(connection),
+                full=form.cleaned_data["full"],
+                lookback_days=form.cleaned_data["lookback_days"],
+            )
+            if not started:
+                messages.warning(request, f"A sync of {account} is already running.")
+            return redirect("admin:mailtracker_mailsyncrun_change", run.pk)
+        sync_runs.expire_stale(account)
         context = {
             **self.admin_site.each_context(request),
             "title": f"Sync {account}",
             "opts": self.opts,
             "account": account,
+            "running": account.sync_runs.filter(status=MailSyncRun.Status.RUNNING).first(),
             "form": form,
         }
         return render(request, "admin/mailtracker/mailaccount/sync.html", context)
@@ -296,6 +375,76 @@ class _ReadOnlyMixin:
 
     def has_delete_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
         return False
+
+
+# How often a running sync's page reloads.
+_RUN_REFRESH_SECONDS = 3
+
+
+@admin.register(MailSyncRun)
+class MailSyncRunAdmin(admin.ModelAdmin[MailSyncRun]):
+    """Read-only, as only syncs write runs. A running run's page reloads
+    itself, to show its progress."""
+
+    list_display = ("started_at", "account", "kind", "outcome", "took", "result", "quota_units")
+    list_filter = ("account", "status", "kind")
+    list_select_related = ("account",)
+    date_hierarchy = "started_at"
+    fields = (
+        "account",
+        "kind",
+        "lookback_days",
+        "outcome",
+        "started_at",
+        "finished_at",
+        "took",
+        "heartbeat_at",
+        "progress",
+        "new",
+        "updated",
+        "gone",
+        "quota_units",
+        "wait_seconds",
+        "error",
+    )
+    readonly_fields = ("outcome", "took", "progress")
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(self, request: HttpRequest, obj: MailSyncRun | None = None) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(self, request: HttpRequest, obj: MailSyncRun | None = None) -> bool:
+        return False
+
+    @admin.display(description="Status")
+    def outcome(self, obj: MailSyncRun) -> str:
+        return obj.outcome()
+
+    @admin.display(description="Took")
+    def took(self, obj: MailSyncRun) -> str:
+        return _duration(obj.duration())
+
+    @admin.display(description="Result")
+    def result(self, obj: MailSyncRun) -> str:
+        return _run_progress(obj)
+
+    @admin.display(description="Progress")
+    def progress(self, obj: MailSyncRun) -> str:
+        return f"{obj.fetched} of {obj.to_fetch} messages fetched"
+
+    @override
+    def change_view(
+        self, request: HttpRequest, object_id: str, form_url: str = "", extra_context: dict[str, Any] | None = None
+    ) -> HttpResponse:
+        run = self.get_object(request, object_id)
+        running = run is not None and run.status == MailSyncRun.Status.RUNNING and not run.is_stale()
+        extra_context = {**(extra_context or {}), "refresh_seconds": _RUN_REFRESH_SECONDS if running else None}
+        return super().change_view(request, object_id, form_url, extra_context)
 
 
 @admin.register(MailLabel)

@@ -7,7 +7,14 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 
 from lifetracker.api.pagination import Page, PageParams
-from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
+from lifetracker.mailtracker.models import (
+    GmailConnection,
+    MailAccount,
+    MailAttachment,
+    MailLabel,
+    MailMessage,
+    MailSyncRun,
+)
 
 router = Router(tags=["mailtracker"])
 
@@ -71,6 +78,28 @@ class MailAttachmentOut(Schema):
     filename: str
     mime_type: str
     size: int | None
+
+
+class MailSyncRunOut(Schema):
+    """One sync of an account. ``status`` stays "running" for a run killed
+    with its process until the next sync of the account marks it failed."""
+
+    id: int
+    account_id: int
+    kind: str
+    lookback_days: int | None
+    status: str
+    started_at: datetime.datetime
+    finished_at: datetime.datetime | None
+    heartbeat_at: datetime.datetime
+    to_fetch: int
+    fetched: int
+    new: int
+    updated: int
+    gone: int
+    quota_units: int | None
+    wait_seconds: float
+    error: str
 
 
 class GmailConnectionOut(Schema):
@@ -190,6 +219,45 @@ def list_mail_attachments(
         for attachment in queryset[page.offset : page.offset + page.limit]
     ]
     return Page[MailAttachmentOut](count=queryset.count(), items=items)
+
+
+def _sync_run_out(run: MailSyncRun) -> MailSyncRunOut:
+    return MailSyncRunOut(
+        id=run.pk,
+        account_id=run.account_id,
+        kind=run.kind,
+        lookback_days=run.lookback_days,
+        status=run.status,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        heartbeat_at=run.heartbeat_at,
+        to_fetch=run.to_fetch,
+        fetched=run.fetched,
+        new=run.new,
+        updated=run.updated,
+        gone=run.gone,
+        quota_units=run.quota_units,
+        wait_seconds=run.wait_seconds,
+        error=run.error,
+    )
+
+
+@router.get("/sync-runs", response=Page[MailSyncRunOut])
+def list_mail_sync_runs(
+    request: HttpRequest, page: Query[PageParams], account_id: int | None = None
+) -> Page[MailSyncRunOut]:
+    """Every sync run, most recent first: only ``account_id``'s if given."""
+    queryset = MailSyncRun.objects.order_by("-started_at", "-pk")
+    if account_id is not None:
+        queryset = queryset.filter(account_id=account_id)
+    items = [_sync_run_out(run) for run in queryset[page.offset : page.offset + page.limit]]
+    return Page[MailSyncRunOut](count=queryset.count(), items=items)
+
+
+@router.get("/sync-runs/{run_id}", response=MailSyncRunOut)
+def get_mail_sync_run(request: HttpRequest, run_id: int) -> MailSyncRunOut:
+    """One sync run, by id."""
+    return _sync_run_out(get_object_or_404(MailSyncRun, pk=run_id))
 
 
 def _gmail_connection_out(connection: GmailConnection) -> GmailConnectionOut:
