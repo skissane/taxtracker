@@ -169,7 +169,7 @@ After 2 minutes without a heartbeat it shows as stopped, and the account's next 
 `mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
 The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses.
 So another provider needs its own adapter and connection model, and `sync_view` to pick them for its accounts, but no change to the engine.
-A full sync checks every message received in the run's window.
+A full sync checks every message the adapter lists as received in the run's window.
 An incremental sync asks the adapter what changed since the account's `sync_cursor`, which the last successful sync stored.
 It falls back to a full sync of `lookback_days` when there's no cursor, or the provider has expired it.
 It stores newly added messages, updates stored ones that changed, and ignores changes to messages it never stored.
