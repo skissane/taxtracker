@@ -9,7 +9,14 @@ from unittest import mock
 from django.test import TestCase
 
 from lifetracker.mailtracker import sync
-from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel, MailMessage, MailSyncRun
+from lifetracker.mailtracker.models import (
+    MailAccount,
+    MailAttachment,
+    MailingList,
+    MailLabel,
+    MailMessage,
+    MailSyncRun,
+)
 from lifetracker.mailtracker.sync import AttachmentInfo, Changes, LabelInfo, Mailbox, MessageInfo, MessageState, Usage
 from tests.mailtracker.factories import make_message
 
@@ -67,7 +74,11 @@ class FakeAdapter:
 
     def states(self, ids: Sequence[str]) -> list[MessageState]:
         self.fetched["states"] += ids
-        return [MessageState(i, self.mail[i].is_read, self.mail[i].label_ids) for i in ids if i in self.mail]
+        return [
+            MessageState(i, m.is_read, m.label_ids, m.list_id_header, m.list_unsubscribe)
+            for i in ids
+            if (m := self.mail.get(i)) is not None
+        ]
 
     def usage(self) -> Usage:
         return Usage(quota_units=123, wait_seconds=4.5)
@@ -155,6 +166,35 @@ class SyncTests(TestCase):
         self.assertTrue(deleted.gone)
         old.refresh_from_db()
         self.assertFalse(old.gone)
+
+    def test_stores_mailing_lists(self) -> None:
+        header = "Announce <Announce.Example.COM>"
+        adapter = FakeAdapter(
+            {
+                "m1": info("m1", list_id_header=header, list_unsubscribe="<mailto:leave@example.com>"),
+                "m2": info("m2", list_id_header="<announce.example.com>"),
+                "m3": info("m3"),
+            }
+        )
+        self._sync(adapter)
+        announce = MailingList.objects.get()
+        self.assertEqual((announce.list_id, announce.name), ("announce.example.com", "Announce"))
+        m1, m2, m3 = MailMessage.objects.order_by("provider_message_id")
+        self.assertEqual((m1.mailing_list, m1.list_id_header), (announce, header))
+        self.assertEqual(m1.list_unsubscribe, "<mailto:leave@example.com>")
+        self.assertEqual(m2.mailing_list, announce)
+        self.assertIsNone(m3.mailing_list)
+
+    def test_fills_in_mailing_lists_of_stored_messages(self) -> None:
+        stored = make_message(self.account, "m1", received_at=NOW - datetime.timedelta(days=2))
+        adapter = FakeAdapter(
+            {"m1": info("m1", list_id_header="<news.example.com>", list_unsubscribe="<https://example.com/leave>")}
+        )
+        self.assertEqual(self._sync(adapter).updated, 1)
+        stored.refresh_from_db()
+        self.assertEqual(stored.mailing_list, MailingList.objects.get(list_id="news.example.com"))
+        self.assertEqual(stored.list_id_header, "<news.example.com>")
+        self.assertEqual(stored.list_unsubscribe, "<https://example.com/leave>")
 
     def test_chunks_lookups(self) -> None:
         recent = NOW - datetime.timedelta(days=2)

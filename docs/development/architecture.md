@@ -25,7 +25,7 @@ It contains four apps, and two packages that aren't apps:
 - `src/lifetracker/tasktracker/` (label `tasktracker`) is the task-tracking module.
   It has `TaskType`, `Task` and `TaskAttachment`, with plain admin views and no custom templates.
 - `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
-  It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailMessage` and `MailAttachment`.
+  It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailingList`, `MailMessage` and `MailAttachment`.
   It has admin views, the Sync now page's templates, and its REST API endpoints (`mailtracker/api.py`).
   `GmailConnection` and `mailtracker/gmail.py` connect an account to Gmail with OAuth (see [Gmail connection](#gmail-connection)).
   `mailtracker/sync.py` and `mailtracker/gmail_sync.py` sync its messages from Gmail (see [Mail sync](#mail-sync)).
@@ -119,10 +119,22 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 - **`MailLabel`** (mailtracker) is whatever a provider groups mail by, such as a Gmail label, an IMAP folder or a Microsoft category.
   Its `label_id` is unique within its account.
   Its admin is read-only, and links each label's message count to its messages.
+  It also shows when the label's latest message was received.
+  Both count `gone` messages.
+  Its "has messages" filter hides labels with no messages unless asked, as its default is "Yes" and it has its own "All".
+- **`MailingList`** (mailtracker) is a mailing list, as messages' RFC 2919 `List-Id` headers name it (issue #459).
+  It isn't per account, as one list id means the same list in any mailbox.
+  `list_id` is the identifier inside the header's angle brackets, without whitespace and casefolded, so `<Bar>` and `<bar>` are one list.
+  A header with no angle brackets is taken whole.
+  `name` is the display phrase of the latest message that has one, by `received_at`, as a list's phrase can change or be dropped.
+  `mailing_lists.mailing_list_for()` parses a header, and stores the list or updates its name.
+  Its admin works like `MailLabel`'s, with the same message count, latest message and "has messages" filter.
 - **`MailMessage`** (mailtracker) is one message's headers and flags, with its labels (many-to-many).
   Its `provider_message_id` is unique within its account.
   `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
   `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
+  It keeps the `List-Id` header (decoded, like the subject), with its `mailing_list`, and the raw `List-Unsubscribe` header, which isn't linked to the list.
+  Its admin can filter for messages on no list, on any list, or on one list.
   Its admin is read-only, as only syncing writes messages.
   Its page links to the message in Gmail's web UI, by the API's message id, which Gmail still accepts in `#all/` URLs though that isn't documented.
 - **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
@@ -177,7 +189,7 @@ It stores newly added messages, updates stored ones that changed, and ignores ch
 The engine fetches and writes 100 messages at a time, each batch in its own transaction, updating the run's progress.
 It calls the adapter outside its transactions, so the database isn't locked while the provider is slow.
 It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
-It updates the read status and labels of messages it already has.
+It updates the read status, labels and mailing list headers of messages it already has.
 Only once every batch is done does it mark messages `gone`, store the new cursor and set `last_synced_at`.
 A full sync marks those in the window that the provider no longer lists.
 An incremental one marks those the provider deleted or now leaves out, such as ones moved to the trash.
@@ -188,7 +200,9 @@ It keeps the old cursor, so the next sync checks the same changes again.
 
 The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
 It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
-It fetches messages already stored with `format=minimal`.
+It fetches messages already stored with `format=metadata` too, but only for the `List-Id` and `List-Unsubscribe` headers.
+That costs the same 20 units as `format=minimal`, so a full sync fills in those headers on the stored messages in its window.
+A longer lookback on the Sync now page reaches older ones.
 For an incremental sync, it reads `history.list` from the cursor, which is the mailbox's `historyId`, and treats a 404 there as an expired cursor.
 It fetches messages in batch requests of 50.
 

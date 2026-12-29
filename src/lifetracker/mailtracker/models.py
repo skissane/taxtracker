@@ -70,6 +70,35 @@ class MailLabel(models.Model):
         return f"{self.name} ({self.account})"
 
 
+class MailingList(models.Model):
+    """A mailing list, as a message's ``List-Id`` header names it (RFC 2919).
+
+    Lists aren't per account: the same list id is the same list in any mailbox.
+    """
+
+    list_id = models.CharField(
+        "list id",
+        max_length=255,
+        unique=True,
+        help_text="The identifier inside the header's angle brackets, without whitespace and casefolded.",
+    )
+    name = models.CharField(
+        max_length=255, blank=True, help_text="The display phrase of the latest message that has one."
+    )
+    name_received_at = models.DateTimeField(
+        null=True, blank=True, editable=False, help_text="When the message that gave the name was received."
+    )
+
+    class Meta:
+        ordering = ["name", "list_id"]
+        verbose_name = "Mailing List"
+        verbose_name_plural = "Mailing Lists"
+
+    @override
+    def __str__(self) -> str:
+        return self.name or self.list_id
+
+
 class MailMessage(models.Model):
     account = models.ForeignKey(MailAccount, on_delete=models.CASCADE, related_name="messages")
     provider_message_id = models.CharField(max_length=255, help_text="The provider's id for the message.")
@@ -87,6 +116,15 @@ class MailMessage(models.Model):
     is_read = models.BooleanField("read", default=False)
     size_estimate = models.PositiveIntegerField(null=True, blank=True, help_text="In bytes, as the provider gives it.")
     labels = models.ManyToManyField(MailLabel, blank=True, related_name="messages")
+    list_id_header = models.TextField(
+        "List-Id", blank=True, help_text="The RFC 2919 List-Id header, with any RFC 2047 encoded words decoded."
+    )
+    mailing_list = models.ForeignKey(
+        MailingList, on_delete=models.SET_NULL, null=True, blank=True, related_name="messages"
+    )
+    list_unsubscribe = models.TextField(
+        "List-Unsubscribe", blank=True, help_text="The RFC 2369 List-Unsubscribe header."
+    )
     first_seen = models.DateTimeField(auto_now_add=True)
     last_synced = models.DateTimeField()
     gone = models.BooleanField(default=False, help_text="No longer seen at the provider inside the sync window.")

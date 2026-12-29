@@ -16,6 +16,7 @@ from lifetracker.mailtracker.models import (
     GmailConnection,
     MailAccount,
     MailAttachment,
+    MailingList,
     MailLabel,
     MailMessage,
     MailSyncRun,
@@ -56,6 +57,18 @@ class MailMessageAdminTests(TestCase):
         self.assertEqual(self._subjects({"is_read__exact": "1"}), {"Hi"})
         self.assertEqual(self._subjects({"q": "shop"}), {"Invoice"})
         self.assertEqual(self._subjects({"label": "abc"}), {"Invoice", "Hi"})
+
+    def test_mailing_list_filter(self) -> None:
+        announce = MailingList.objects.create(list_id="announce.example.com", name="Announce")
+        MailingList.objects.create(list_id="unused.example.com", name="Unused")
+        make_message(self.account, "m3", subject="News", mailing_list=announce)
+        self.assertEqual(self._subjects({"mailing_list": "none"}), {"Invoice", "Hi"})
+        self.assertEqual(self._subjects({"mailing_list": "any"}), {"News"})
+        self.assertEqual(self._subjects({"mailing_list": str(announce.pk)}), {"News"})
+        self.assertEqual(self._subjects({"mailing_list": "abc"}), {"Invoice", "Hi", "News"})
+        response = self.client.get(self.changelist)
+        self.assertContains(response, f'href="?mailing_list={announce.pk}"')
+        self.assertNotContains(response, ">Unused<")
 
     def test_open_in_gmail(self) -> None:
         url = reverse("admin:mailtracker_mailmessage_change", args=[self.with_attachment.pk])
@@ -528,11 +541,34 @@ class MailLabelAdminTests(TestCase):
         self.changelist = reverse("admin:mailtracker_maillabel_changelist")
 
     def test_changelist_counts_and_links_messages(self) -> None:
-        response = self.client.get(self.changelist)
+        response = self.client.get(self.changelist, {"has_messages": "all"})
         messages_url = reverse("admin:mailtracker_mailmessage_changelist")
         self.assertContains(response, f'<a href="{messages_url}?label={self.inbox.pk}">2</a>', html=True)
         self.assertContains(response, f'<a href="{messages_url}?label=', count=2)
         self.assertContains(response, "Work")
+
+    def _names(self, query: dict[str, str]) -> set[str]:
+        response = self.client.get(self.changelist, query)
+        self.assertEqual(response.status_code, 200)
+        return {label.name for label in response.context["cl"].result_list}
+
+    def test_hides_labels_without_messages_unless_asked(self) -> None:
+        self.assertEqual(self._names({}), {"INBOX"})
+        self.assertEqual(self._names({"has_messages": "yes"}), {"INBOX"})
+        self.assertEqual(self._names({"has_messages": "no"}), {"Work"})
+        self.assertEqual(self._names({"has_messages": "all"}), {"INBOX", "Work"})
+        response = self.client.get(self.changelist)
+        self.assertContains(response, '<li class="selected"><a href="?has_messages=yes">Yes</a></li>', html=True)
+        # Its own "All", not the usual one that drops the parameter.
+        self.assertContains(response, '<li><a href="?has_messages=all">All</a></li>', html=True)
+
+    def test_latest_message(self) -> None:
+        latest = datetime.datetime(2026, 12, 20, 1, 0, tzinfo=datetime.UTC)
+        make_message(self.account, "m3", received_at=latest, gone=True).labels.add(self.inbox)
+        response = self.client.get(self.changelist)
+        self.assertEqual(response.context["cl"].result_list[0].latest_message, latest)
+        self.assertContains(response, '<a href="/admin/mailtracker/mailmessage/?label=', count=1)
+        self.assertEqual(response.context["cl"].result_list[0].message_count, 3)
 
     def test_read_only(self) -> None:
         self.assertNotContains(self.client.get(self.changelist), "Add Mail Label")
@@ -547,4 +583,41 @@ class MailLabelAdminTests(TestCase):
         other = MailAccount.objects.create(email="other@example.com")
         for i in range(3):
             MailLabel.objects.create(account=other, label_id=f"L{i}", name=f"L{i}")
+        self.assertEqual(get_query_count(self.client, self.changelist), one)
+
+
+class MailingListAdminTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        account = MailAccount.objects.create(email="me@example.com")
+        other = MailAccount.objects.create(email="other@example.com")
+        self.announce = MailingList.objects.create(list_id="announce.example.com", name="Announce")
+        MailingList.objects.create(list_id="old.example.com")
+        make_message(account, "m1", mailing_list=self.announce)
+        self.latest = datetime.datetime(2026, 12, 20, 1, 0, tzinfo=datetime.UTC)
+        make_message(other, "m2", mailing_list=self.announce, received_at=self.latest)
+        self.changelist = reverse("admin:mailtracker_mailinglist_changelist")
+
+    def test_changelist(self) -> None:
+        response = self.client.get(self.changelist)
+        messages_url = reverse("admin:mailtracker_mailmessage_changelist")
+        self.assertContains(response, f'<a href="{messages_url}?mailing_list={self.announce.pk}">2</a>', html=True)
+        self.assertContains(response, "announce.example.com")
+        self.assertNotContains(response, "old.example.com")
+        [row] = response.context["cl"].result_list
+        self.assertEqual(row.latest_message, self.latest)
+        self.assertContains(self.client.get(self.changelist, {"has_messages": "no"}), "old.example.com")
+
+    def test_read_only(self) -> None:
+        self.assertNotContains(self.client.get(self.changelist), "Add Mailing List")
+        url = reverse("admin:mailtracker_mailinglist_change", args=[self.announce.pk])
+        self.assertContains(self.client.get(url), "announce.example.com")
+        self.assertEqual(self.client.post(url, {"name": "Changed"}).status_code, 403)
+
+    def test_changelist_query_count_does_not_grow_with_rows(self) -> None:
+        one = get_query_count(self.client, self.changelist)
+        account = MailAccount.objects.get(email="me@example.com")
+        for i in range(3):
+            make_message(account, f"x{i}", mailing_list=MailingList.objects.create(list_id=f"l{i}.example.com"))
         self.assertEqual(get_query_count(self.client, self.changelist), one)

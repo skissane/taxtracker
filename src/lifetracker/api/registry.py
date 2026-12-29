@@ -21,6 +21,7 @@ from lifetracker.mailtracker.api import (
     GmailConnectionOut,
     MailAccountOut,
     MailAttachmentOut,
+    MailingListOut,
     MailLabelOut,
     MailMessageOut,
     MailSyncRunOut,
@@ -70,6 +71,9 @@ MODELS: Mapping[str, Exposed | Excluded] = {
         MailAccountOut, {"sync_cursor": "The sync's own bookkeeping, meaningful only to the provider."}
     ),
     "mailtracker.MailLabel": Exposed(MailLabelOut),
+    "mailtracker.MailingList": Exposed(
+        MailingListOut, {"name_received_at": "The sync's own bookkeeping, for keeping the latest name."}
+    ),
     "mailtracker.MailMessage": Exposed(MailMessageOut),
     "mailtracker.MailAttachment": Exposed(MailAttachmentOut),
     "mailtracker.MailSyncRun": Exposed(MailSyncRunOut),

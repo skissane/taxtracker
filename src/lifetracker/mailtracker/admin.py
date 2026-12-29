@@ -1,10 +1,12 @@
 import datetime
+from collections.abc import Iterator
 from typing import Any, override
 
 from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.views.main import ChangeList
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, Exists, OuterRef, QuerySet
+from django.db.models import Count, Exists, Max, Model, OuterRef, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import URLPattern, path, reverse
@@ -19,6 +21,7 @@ from lifetracker.mailtracker.models import (
     GmailConnection,
     MailAccount,
     MailAttachment,
+    MailingList,
     MailLabel,
     MailMessage,
     MailSyncRun,
@@ -367,13 +370,13 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
 class _ReadOnlyMixin:
     """No adding, changing or deleting: sync is what writes these rows."""
 
-    def has_add_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
+    def has_add_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
         return False
 
-    def has_change_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
+    def has_change_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
         return False
 
-    def has_delete_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
+    def has_delete_permission(self, request: HttpRequest, obj: Model | None = None) -> bool:
         return False
 
 
@@ -452,22 +455,91 @@ class MailSyncRunAdmin(admin.ModelAdmin[MailSyncRun]):
         return super().change_view(request, object_id, form_url, extra_context)
 
 
+class HasMessagesListFilter(admin.SimpleListFilter):
+    """Labels or lists with messages, or without, by the ``message_count``
+    their admin's queryset annotates. Those with messages unless asked."""
+
+    title = "has messages"
+    parameter_name = "has_messages"
+
+    @override
+    def lookups(self, request: HttpRequest, model_admin: admin.ModelAdmin[Any]) -> list[tuple[str, str]]:
+        return [("yes", "Yes"), ("no", "No"), ("all", "All")]
+
+    @override
+    def value(self) -> str:
+        return super().value() or "yes"
+
+    @override
+    def choices(self, changelist: ChangeList) -> Iterator[Any]:
+        # Without the usual first choice, "All", which drops the parameter,
+        # as no parameter means "yes" here: "all" stands in for it.
+        choices = super().choices(changelist)
+        next(choices, None)
+        yield from choices
+
+    @override
+    def queryset(self, request: HttpRequest, queryset: QuerySet[Any]) -> QuerySet[Any]:
+        match self.value():
+            case "yes":
+                return queryset.filter(message_count__gt=0)
+            case "no":
+                return queryset.filter(message_count=0)
+            case _:
+                return queryset
+
+
+# What a label's or list's admin annotates, for _MessageStatsAdmin. Each
+# annotates in its own get_queryset, as the stubs can't type it here.
+_MESSAGE_STATS = {"message_count": Count("messages"), "latest_message": Max("messages__received_at")}
+
+
+class _MessageStatsAdmin[M: MailLabel | MailingList](_ReadOnlyMixin, admin.ModelAdmin[M]):
+    """A label's or list's message count, linked to its messages, and when
+    its latest message was received, from ``_MESSAGE_STATS``. Both count gone
+    messages."""
+
+    # The messages page's filter for one label or list.
+    message_filter: str
+
+    @admin.display(description="Messages", ordering="message_count")
+    def message_count(self, obj: M) -> str:
+        url = reverse("admin:mailtracker_mailmessage_changelist") + f"?{self.message_filter}={obj.pk}"
+        return format_html('<a href="{}">{}</a>', url, getattr(obj, "message_count", 0))
+
+    @admin.display(description="Latest message", ordering="latest_message")
+    def latest_message(self, obj: M) -> datetime.datetime | None:
+        return getattr(obj, "latest_message", None)
+
+
 @admin.register(MailLabel)
-class MailLabelAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailLabel]):
-    list_display = ("name", "account", "type", "label_id", "message_count")
-    list_filter = ("account", "type")
+class MailLabelAdmin(_MessageStatsAdmin[MailLabel]):
+    list_display = ("name", "account", "type", "label_id", "message_count", "latest_message")
+    list_filter = (HasMessagesListFilter, "account", "type")
+    list_select_related = ("account",)
     search_fields = ("name", "label_id")
-    fields = ("account", "name", "type", "label_id", "message_count")
-    readonly_fields = ("message_count",)
+    fields = ("account", "name", "type", "label_id", "message_count", "latest_message")
+    readonly_fields = ("message_count", "latest_message")
+    message_filter = "label"
 
     @override
     def get_queryset(self, request: HttpRequest) -> QuerySet[MailLabel]:
-        return super().get_queryset(request).select_related("account").annotate(message_count=Count("messages"))
+        return super().get_queryset(request).annotate(**_MESSAGE_STATS)
 
-    @admin.display(description="Messages", ordering="message_count")
-    def message_count(self, obj: MailLabel) -> str:
-        url = reverse("admin:mailtracker_mailmessage_changelist") + f"?label={obj.pk}"
-        return format_html('<a href="{}">{}</a>', url, getattr(obj, "message_count", 0))
+
+@admin.register(MailingList)
+class MailingListAdmin(_MessageStatsAdmin[MailingList]):
+    list_display = ("name", "list_id", "message_count", "latest_message")
+    list_display_links = ("name", "list_id")
+    list_filter = (HasMessagesListFilter,)
+    search_fields = ("name", "list_id")
+    fields = ("name", "list_id", "message_count", "latest_message")
+    readonly_fields = ("message_count", "latest_message")
+    message_filter = "mailing_list"
+
+    @override
+    def get_queryset(self, request: HttpRequest) -> QuerySet[MailingList]:
+        return super().get_queryset(request).annotate(**_MESSAGE_STATS)
 
 
 class MailAttachmentInline(_ReadOnlyMixin, admin.TabularInline[MailAttachment, MailMessage]):
@@ -495,6 +567,30 @@ class LabelListFilter(admin.SimpleListFilter):
         return queryset.filter(labels__pk=value)
 
 
+class MailingListListFilter(admin.SimpleListFilter):
+    """On no list, on any, or on one list that some message is on."""
+
+    title = "mailing list"
+    parameter_name = "mailing_list"
+
+    @override
+    def lookups(self, request: HttpRequest, model_admin: admin.ModelAdmin[MailMessage]) -> list[tuple[str, str]]:
+        lists = MailingList.objects.filter(messages__isnull=False).distinct()
+        return [("none", "Not on a list"), ("any", "On any list")] + [(str(m.pk), str(m)) for m in lists]
+
+    @override
+    def queryset(self, request: HttpRequest, queryset: QuerySet[MailMessage]) -> QuerySet[MailMessage]:
+        value = self.value()
+        if value == "none":
+            return queryset.filter(mailing_list__isnull=True)
+        if value == "any":
+            return queryset.filter(mailing_list__isnull=False)
+        # Ignore a hand-edited value that isn't a pk rather than fail with a 500.
+        if value is None or not value.isdecimal():
+            return queryset
+        return queryset.filter(mailing_list__pk=value)
+
+
 class HasAttachmentsListFilter(admin.SimpleListFilter):
     title = "has attachments"
     parameter_name = "has_attachments"
@@ -519,7 +615,15 @@ class HasAttachmentsListFilter(admin.SimpleListFilter):
 class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
     list_display = ("received_at", "sender", "subject", "account", "is_read", "gone")
     list_display_links = ("received_at", "subject")
-    list_filter = ("account", LabelListFilter, "is_read", HasAttachmentsListFilter, "gone", "received_at")
+    list_filter = (
+        "account",
+        LabelListFilter,
+        MailingListListFilter,
+        "is_read",
+        HasAttachmentsListFilter,
+        "gone",
+        "received_at",
+    )
     list_select_related = ("account",)
     search_fields = ("from_name", "from_address", "subject")
     date_hierarchy = "received_at"
@@ -536,6 +640,9 @@ class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
         "received_at",
         "is_read",
         "label_names",
+        "mailing_list",
+        "list_id_header",
+        "list_unsubscribe",
         "size_estimate",
         "provider_message_id",
         "thread_id",

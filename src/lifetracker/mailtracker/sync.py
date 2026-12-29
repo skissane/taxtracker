@@ -28,6 +28,7 @@ from typing import Protocol
 from django.db import transaction
 from django.utils import timezone
 
+from lifetracker.mailtracker.mailing_lists import mailing_list_for
 from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel, MailMessage, MailSyncRun
 
 logger = logging.getLogger(__name__)
@@ -61,11 +62,14 @@ class Mailbox:
 
 @dataclasses.dataclass(frozen=True)
 class MessageState:
-    """What can change on a message the sync already has."""
+    """What can change on a message the sync already has, and its mailing list
+    headers, so a sync fills them in on messages stored before it fetched them."""
 
     provider_message_id: str
     is_read: bool
     label_ids: frozenset[str]
+    list_id_header: str = ""
+    list_unsubscribe: str = ""
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -132,8 +136,8 @@ class MailAdapter(Protocol):
         ...
 
     def states(self, ids: Sequence[str]) -> list[MessageState]:
-        """The read status and labels of the messages with ``ids``, leaving
-        out the same messages as ``messages``."""
+        """The read status, labels and mailing list headers of the messages
+        with ``ids``, leaving out the same messages as ``messages``."""
         ...
 
     def usage(self) -> Usage:
@@ -200,6 +204,9 @@ def _create_message(
         received_at=info.received_at,
         is_read=info.is_read,
         size_estimate=info.size_estimate,
+        list_id_header=info.list_id_header,
+        mailing_list=mailing_list_for(info.list_id_header, info.received_at),
+        list_unsubscribe=info.list_unsubscribe,
         last_synced=now,
     )
     set_labels(message, _labels_for(info, labels))
@@ -215,7 +222,10 @@ def _update_message(
     message.is_read = state.is_read
     message.gone = False
     message.last_synced = now
-    message.save(update_fields=["is_read", "gone", "last_synced"])
+    message.list_id_header = state.list_id_header
+    message.mailing_list = mailing_list_for(state.list_id_header, message.received_at)
+    message.list_unsubscribe = state.list_unsubscribe
+    message.save(update_fields=["is_read", "gone", "last_synced", "list_id_header", "mailing_list", "list_unsubscribe"])
     set_labels(message, _labels_for(state, labels))
 
 
