@@ -61,7 +61,7 @@ class Migration(migrations.Migration):
             name="list_id_header",
             field=models.TextField(
                 blank=True,
-                help_text="The RFC 2919 List-Id header, as received.",
+                help_text="The RFC 2919 List-Id header, with any RFC 2047 encoded words decoded.",
                 verbose_name="List-Id",
             ),
         ),

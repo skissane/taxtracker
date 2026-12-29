@@ -133,7 +133,7 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   Its `provider_message_id` is unique within its account.
   `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
   `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
-  It keeps the raw `List-Id` header, with its `mailing_list`, and the raw `List-Unsubscribe` header, which isn't linked to the list.
+  It keeps the `List-Id` header (decoded, like the subject), with its `mailing_list`, and the raw `List-Unsubscribe` header, which isn't linked to the list.
   Its admin can filter for messages on no list, on any list, or on one list.
   Its admin is read-only, as only syncing writes messages.
   Its page links to the message in Gmail's web UI, by the API's message id, which Gmail still accepts in `#all/` URLs though that isn't documented.
@@ -201,7 +201,8 @@ It keeps the old cursor, so the next sync checks the same changes again.
 The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
 It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
 It fetches messages already stored with `format=metadata` too, but only for the `List-Id` and `List-Unsubscribe` headers.
-That costs the same 20 units as `format=minimal`, and so a full sync fills in the lists of messages stored before they were fetched.
+That costs the same 20 units as `format=minimal`, so a full sync fills in those headers on the stored messages in its window.
+A longer lookback on the Sync now page reaches older ones.
 For an incremental sync, it reads `history.list` from the cursor, which is the mailbox's `historyId`, and treats a 404 there as an expired cursor.
 It fetches messages in batch requests of 50.
 

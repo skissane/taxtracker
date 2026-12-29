@@ -193,6 +193,7 @@ class SyncTests(TestCase):
         self.assertEqual(self._sync(adapter).updated, 1)
         stored.refresh_from_db()
         self.assertEqual(stored.mailing_list, MailingList.objects.get(list_id="news.example.com"))
+        self.assertEqual(stored.list_id_header, "<news.example.com>")
         self.assertEqual(stored.list_unsubscribe, "<https://example.com/leave>")
 
     def test_chunks_lookups(self) -> None:

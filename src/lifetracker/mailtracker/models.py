@@ -116,7 +116,9 @@ class MailMessage(models.Model):
     is_read = models.BooleanField("read", default=False)
     size_estimate = models.PositiveIntegerField(null=True, blank=True, help_text="In bytes, as the provider gives it.")
     labels = models.ManyToManyField(MailLabel, blank=True, related_name="messages")
-    list_id_header = models.TextField("List-Id", blank=True, help_text="The RFC 2919 List-Id header, as received.")
+    list_id_header = models.TextField(
+        "List-Id", blank=True, help_text="The RFC 2919 List-Id header, with any RFC 2047 encoded words decoded."
+    )
     mailing_list = models.ForeignKey(
         MailingList, on_delete=models.SET_NULL, null=True, blank=True, related_name="messages"
     )
