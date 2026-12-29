@@ -64,6 +64,12 @@ class ClientSecretFileTests(SimpleTestCase):
             with self.subTest(content), self.assertRaisesRegex(ValueError, message):
                 gmail.parse_client_secret_file(content)
 
+    def test_message_url(self) -> None:
+        self.assertEqual(
+            gmail.message_url("me+x@example.com", "18c2f0a1b2c3d4e5"),
+            "https://mail.google.com/mail/u/me%2Bx@example.com/#all/18c2f0a1b2c3d4e5",
+        )
+
     def test_console_url(self) -> None:
         self.assertEqual(
             gmail.console_url("1-a.apps.googleusercontent.com", "my-proj"),

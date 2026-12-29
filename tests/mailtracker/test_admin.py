@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from lifetracker.core import encryption
-from lifetracker.mailtracker import gmail
+from lifetracker.mailtracker import gmail, sync
 from lifetracker.mailtracker.admin import GmailConnectionForm
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
 from tests.admin_helpers import staff_client
@@ -47,6 +47,11 @@ class MailMessageAdminTests(TestCase):
         self.assertEqual(self._subjects({"is_read__exact": "1"}), {"Hi"})
         self.assertEqual(self._subjects({"q": "shop"}), {"Invoice"})
         self.assertEqual(self._subjects({"label": "abc"}), {"Invoice", "Hi"})
+
+    def test_open_in_gmail(self) -> None:
+        url = reverse("admin:mailtracker_mailmessage_change", args=[self.with_attachment.pk])
+        link = '<a href="https://mail.google.com/mail/u/me@example.com/#all/m1" target="_blank" rel="noopener">'
+        self.assertContains(self.client.get(url), link + "Open in Gmail</a>", html=True)
 
     def test_read_only(self) -> None:
         self.assertNotContains(self.client.get(self.changelist), "Add Mail Message")
@@ -343,3 +348,101 @@ class GmailConnectionAdminTests(TestCase):
         self._connected()
         client = staff_client("viewer", "view_mailaccount")
         self.assertEqual(client.get(self.connect_url).status_code, 403)
+
+
+class SyncViewTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com", lookback_days=7)
+        self.change_url = reverse("admin:mailtracker_mailaccount_change", args=[self.account.pk])
+        self.sync_url = reverse("admin:mailtracker_mailaccount_sync", args=[self.account.pk])
+
+    def _connect(self) -> GmailConnection:
+        connection = GmailConnection(account=self.account, client_id="client-1")
+        connection.set_client_secret("secret-1")
+        connection.set_refresh_token("refresh-1")
+        connection.save()
+        return connection
+
+    def test_change_page_links_to_sync(self) -> None:
+        self.assertContains(self.client.get(self.change_url), f'href="{self.sync_url}"')
+
+    def test_needs_connection(self) -> None:
+        response = self.client.get(self.sync_url, follow=True)
+        self.assertRedirects(response, self.change_url)
+        self.assertContains(response, "Connect the account before syncing it (Not connected)")
+
+    def test_form_defaults_to_accounts_lookback(self) -> None:
+        self._connect()
+        response = self.client.get(self.sync_url)
+        self.assertContains(response, 'name="lookback_days" value="7"')
+        self.assertContains(response, "Never synced")
+
+    def test_sync(self) -> None:
+        connection = self._connect()
+        result = sync.SyncResult(new=3, updated=2, gone=1)
+        with (
+            mock.patch.object(sync, "sync", return_value=result) as run,
+            mock.patch("lifetracker.mailtracker.admin.GmailAdapter") as adapter,
+        ):
+            response = self.client.post(self.sync_url, {"lookback_days": "30"}, follow=True)
+            account, connect, lookback_days = run.call_args.args
+            connect()
+        self.assertRedirects(response, self.change_url)
+        self.assertContains(response, "Synced me@example.com: 3 new, 2 updated, 1 gone.")
+        self.assertEqual((account, lookback_days), (self.account, 30))
+        adapter.assert_called_once_with(connection)
+
+    def test_sync_failure(self) -> None:
+        self._connect()
+        with mock.patch.object(sync, "sync", side_effect=sync.SyncError("Gmail is down")):
+            response = self.client.post(self.sync_url, {"lookback_days": "7"}, follow=True)
+        self.assertContains(response, "Syncing me@example.com failed: Gmail is down")
+
+    def test_invalid_lookback(self) -> None:
+        self._connect()
+        with mock.patch.object(sync, "sync") as run:
+            response = self.client.post(self.sync_url, {"lookback_days": "0"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(run.called)
+
+    def test_staff_without_change_permission_cannot_sync(self) -> None:
+        self._connect()
+        client = staff_client("viewer", "view_mailaccount")
+        self.assertNotContains(client.get(self.change_url), self.sync_url)
+        self.assertEqual(client.post(self.sync_url, {"lookback_days": "7"}).status_code, 403)
+
+
+class MailLabelAdminTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com")
+        self.inbox = MailLabel.objects.create(account=self.account, label_id="INBOX", name="INBOX", type="system")
+        MailLabel.objects.create(account=self.account, label_id="Label_1", name="Work")
+        for name in ("m1", "m2"):
+            make_message(self.account, name).labels.add(self.inbox)
+        self.changelist = reverse("admin:mailtracker_maillabel_changelist")
+
+    def test_changelist_counts_and_links_messages(self) -> None:
+        response = self.client.get(self.changelist)
+        messages_url = reverse("admin:mailtracker_mailmessage_changelist")
+        self.assertContains(response, f'<a href="{messages_url}?label={self.inbox.pk}">2</a>', html=True)
+        self.assertContains(response, f'<a href="{messages_url}?label=', count=2)
+        self.assertContains(response, "Work")
+
+    def test_read_only(self) -> None:
+        self.assertNotContains(self.client.get(self.changelist), "Add Mail Label")
+        url = reverse("admin:mailtracker_maillabel_change", args=[self.inbox.pk])
+        response = self.client.get(url)
+        self.assertContains(response, "INBOX")
+        self.assertNotContains(response, 'name="_save"')
+        self.assertEqual(self.client.post(url, {"name": "Changed"}).status_code, 403)
+
+    def test_changelist_query_count_does_not_grow_with_rows(self) -> None:
+        one = get_query_count(self.client, self.changelist)
+        other = MailAccount.objects.create(email="other@example.com")
+        for i in range(3):
+            MailLabel.objects.create(account=other, label_id=f"L{i}", name=f"L{i}")
+        self.assertEqual(get_query_count(self.client, self.changelist), one)

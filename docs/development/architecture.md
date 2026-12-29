@@ -26,8 +26,9 @@ It contains four apps, and two packages that aren't apps:
   It has `TaskType`, `Task` and `TaskAttachment`, with plain admin views and no custom templates.
 - `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
   It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailMessage` and `MailAttachment`.
-  It has plain admin views and its REST API endpoints (`mailtracker/api.py`).
+  It has admin views, the Sync now page's templates, and its REST API endpoints (`mailtracker/api.py`).
   `GmailConnection` and `mailtracker/gmail.py` connect an account to Gmail with OAuth (see [Gmail connection](#gmail-connection)).
+  `mailtracker/sync.py` and `mailtracker/gmail_sync.py` sync its messages from Gmail (see [Mail sync](#mail-sync)).
 - `src/lifetracker/api/` is not an app, but holds the REST API (see [REST API](rest-api.md)).
   `api/main.py` has its `NinjaAPI`, which adds each module's router.
   `api/pagination.py` has the page shape its lists share.
@@ -117,11 +118,13 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   Each provider's connection details are to go in a model of its own, one-to-one with `MailAccount`.
 - **`MailLabel`** (mailtracker) is whatever a provider groups mail by, such as a Gmail label, an IMAP folder or a Microsoft category.
   Its `label_id` is unique within its account.
+  Its admin is read-only, and links each label's message count to its messages.
 - **`MailMessage`** (mailtracker) is one message's headers and flags, with its labels (many-to-many).
   Its `provider_message_id` is unique within its account.
   `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
   `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
   Its admin is read-only, as only syncing writes messages.
+  Its page links to the message in Gmail's web UI, by the API's message id, which Gmail still accepts in `#all/` URLs though that isn't documented.
 - **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
 - **`GmailConnection`** (mailtracker) is one-to-one with a Gmail `MailAccount`.
   It holds the account's OAuth client, and the refresh token the owner granted.
@@ -146,6 +149,25 @@ The callback checks the `state`, swaps the code for a refresh token, and checks 
 `mailtracker/gmail.py` calls Google's endpoints with `requests`, as `google-auth-oauthlib` has no type hints.
 Its `access_token()` is for a sync, which gets a new access token each time, as they're never stored.
 An `invalid_grant` there sets `needs_reconnect`, which the account's list and page show as "Needs reconnecting".
+
+### Mail sync
+
+The account page's **Sync now** button (`sync_view`) asks how many days back to look, defaulting to the account's `lookback_days`, and syncs in the request.
+`mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
+The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses.
+So another provider needs its own adapter and connection model, and `sync_view` to pick them for its accounts, but no change to the engine.
+The engine reads everything from the adapter first, then writes in one transaction.
+So a failed sync leaves the synced data and `last_synced_at` as they were, and records why in `last_sync_error`.
+The one other write is `gmail.access_token()` setting `needs_reconnect` when Google refuses the refresh token.
+Reading first also keeps the database unlocked while the provider is slow.
+It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
+It updates the read status and labels of messages it already has, and marks those in the window that the provider no longer lists as `gone`.
+`sync.set_labels()` refuses a label of another account, as the many-to-many can't.
+
+The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
+It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
+It fetches messages already stored with `format=minimal`.
+It fetches them in batch requests of 50, retrying with exponential backoff those that get a 429, 500, 502, 503 or 504, or a 403 with `rateLimitExceeded` or `userRateLimitExceeded`.
 
 ## File storage
 

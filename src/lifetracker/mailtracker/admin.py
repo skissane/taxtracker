@@ -3,16 +3,17 @@ from typing import Any, override
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Count, Exists, OuterRef, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import URLPattern, path, reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.utils.html import format_html
 
 from lifetracker.core.encryption import DecryptionError
-from lifetracker.mailtracker import gmail
+from lifetracker.mailtracker import gmail, sync
+from lifetracker.mailtracker.gmail_sync import GmailAdapter
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
 
 # The session's record of an authorization in progress: the account's pk, and
@@ -146,6 +147,12 @@ class GmailConnectionInline(admin.StackedInline[GmailConnection, MailAccount]):
         return format_html('{} <a class="button" href="{}">{}</a>{}', obj.status(), url, label, note)
 
 
+class SyncForm(forms.Form):
+    lookback_days = forms.IntegerField(
+        min_value=1, max_value=32767, help_text="For this sync only; the account's own setting is unchanged."
+    )
+
+
 @admin.register(MailAccount)
 class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
     list_display = ("email", "display_name", "provider", "lookback_days", "last_synced_at", "connection_status")
@@ -170,6 +177,11 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
                 self.admin_site.admin_view(self.gmail_connect_view),
                 name="mailtracker_mailaccount_gmail_connect",
             ),
+            path(
+                "<int:account_id>/sync/",
+                self.admin_site.admin_view(self.sync_view),
+                name="mailtracker_mailaccount_sync",
+            ),
             # One URL for every account, as each must be registered on the
             # OAuth client; the session says which account it's for.
             path(
@@ -189,6 +201,34 @@ class MailAccountAdmin(admin.ModelAdmin[MailAccount]):
         if not self.has_change_permission(request, account):
             raise PermissionDenied
         return account
+
+    def sync_view(self, request: HttpRequest, account_id: int) -> HttpResponse:
+        """Sync the account's recent messages from its provider, after asking how far back."""
+        account = self._changeable_account(request, account_id)
+        change_url = reverse("admin:mailtracker_mailaccount_change", args=[account.pk])
+        found = GmailConnection.objects.filter(account=account).first()
+        status = found.status() if found is not None else "Not connected"
+        if found is None or status != "Connected":
+            messages.error(request, f"Connect the account before syncing it ({status}).")
+            return redirect(change_url)
+        connection = found
+        form = SyncForm(request.POST or None, initial={"lookback_days": account.lookback_days})
+        if request.method == "POST" and form.is_valid():
+            try:
+                result = sync.sync(account, lambda: GmailAdapter(connection), form.cleaned_data["lookback_days"])
+            except sync.SyncError as e:
+                messages.error(request, f"Syncing {account} failed: {e}")
+            else:
+                messages.success(request, f"Synced {account}: {result}.")
+            return redirect(change_url)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Sync {account}",
+            "opts": self.opts,
+            "account": account,
+            "form": form,
+        }
+        return render(request, "admin/mailtracker/mailaccount/sync.html", context)
 
     def gmail_connect_view(self, request: HttpRequest, account_id: int) -> HttpResponse:
         """Send the owner to Google to grant access to the account's mailbox."""
@@ -251,11 +291,29 @@ class _ReadOnlyMixin:
     def has_add_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
         return False
 
-    def has_change_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
+    def has_change_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
         return False
 
-    def has_delete_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
+    def has_delete_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
         return False
+
+
+@admin.register(MailLabel)
+class MailLabelAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailLabel]):
+    list_display = ("name", "account", "type", "label_id", "message_count")
+    list_filter = ("account", "type")
+    search_fields = ("name", "label_id")
+    fields = ("account", "name", "type", "label_id", "message_count")
+    readonly_fields = ("message_count",)
+
+    @override
+    def get_queryset(self, request: HttpRequest) -> QuerySet[MailLabel]:
+        return super().get_queryset(request).select_related("account").annotate(message_count=Count("messages"))
+
+    @admin.display(description="Messages", ordering="message_count")
+    def message_count(self, obj: MailLabel) -> str:
+        url = reverse("admin:mailtracker_mailmessage_changelist") + f"?label={obj.pk}"
+        return format_html('<a href="{}">{}</a>', url, getattr(obj, "message_count", 0))
 
 
 class MailAttachmentInline(_ReadOnlyMixin, admin.TabularInline[MailAttachment, MailMessage]):
@@ -314,6 +372,7 @@ class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
     inlines = [MailAttachmentInline]
     fields = (
         "account",
+        "open_in_gmail",
         "subject",
         "sender",
         "to",
@@ -331,7 +390,13 @@ class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
         "last_synced",
         "gone",
     )
-    readonly_fields = ("sender", "label_names")
+    readonly_fields = ("open_in_gmail", "sender", "label_names")
+
+    @admin.display(description="Gmail")
+    def open_in_gmail(self, obj: MailMessage) -> str:
+        # Gmail is the only provider so far.
+        url = gmail.message_url(obj.account.email, obj.provider_message_id)
+        return format_html('<a href="{}" target="_blank" rel="noopener">Open in Gmail</a>', url)
 
     @admin.display(description="From", ordering="from_address")
     def sender(self, obj: MailMessage) -> str:
