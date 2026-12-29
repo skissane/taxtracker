@@ -3,7 +3,7 @@ from typing import Any, override
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.db.models import Exists, OuterRef, QuerySet
+from django.db.models import Count, Exists, OuterRef, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import URLPattern, path, reverse
@@ -291,11 +291,29 @@ class _ReadOnlyMixin:
     def has_add_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
         return False
 
-    def has_change_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
+    def has_change_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
         return False
 
-    def has_delete_permission(self, request: HttpRequest, obj: MailMessage | None = None) -> bool:
+    def has_delete_permission(self, request: HttpRequest, obj: MailMessage | MailLabel | None = None) -> bool:
         return False
+
+
+@admin.register(MailLabel)
+class MailLabelAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailLabel]):
+    list_display = ("name", "account", "type", "label_id", "message_count")
+    list_filter = ("account", "type")
+    search_fields = ("name", "label_id")
+    fields = ("account", "name", "type", "label_id", "message_count")
+    readonly_fields = ("message_count",)
+
+    @override
+    def get_queryset(self, request: HttpRequest) -> QuerySet[MailLabel]:
+        return super().get_queryset(request).select_related("account").annotate(message_count=Count("messages"))
+
+    @admin.display(description="Messages", ordering="message_count")
+    def message_count(self, obj: MailLabel) -> str:
+        url = reverse("admin:mailtracker_mailmessage_changelist") + f"?label={obj.pk}"
+        return format_html('<a href="{}">{}</a>', url, getattr(obj, "message_count", 0))
 
 
 class MailAttachmentInline(_ReadOnlyMixin, admin.TabularInline[MailAttachment, MailMessage]):

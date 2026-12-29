@@ -407,3 +407,37 @@ class SyncViewTests(TestCase):
         client = staff_client("viewer", "view_mailaccount")
         self.assertNotContains(client.get(self.change_url), self.sync_url)
         self.assertEqual(client.post(self.sync_url, {"lookback_days": "7"}).status_code, 403)
+
+
+class MailLabelAdminTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com")
+        self.inbox = MailLabel.objects.create(account=self.account, label_id="INBOX", name="INBOX", type="system")
+        MailLabel.objects.create(account=self.account, label_id="Label_1", name="Work")
+        for name in ("m1", "m2"):
+            make_message(self.account, name).labels.add(self.inbox)
+        self.changelist = reverse("admin:mailtracker_maillabel_changelist")
+
+    def test_changelist_counts_and_links_messages(self) -> None:
+        response = self.client.get(self.changelist)
+        messages_url = reverse("admin:mailtracker_mailmessage_changelist")
+        self.assertContains(response, f'<a href="{messages_url}?label={self.inbox.pk}">2</a>', html=True)
+        self.assertContains(response, f'<a href="{messages_url}?label=', count=2)
+        self.assertContains(response, "Work")
+
+    def test_read_only(self) -> None:
+        self.assertNotContains(self.client.get(self.changelist), "Add Mail Label")
+        url = reverse("admin:mailtracker_maillabel_change", args=[self.inbox.pk])
+        response = self.client.get(url)
+        self.assertContains(response, "INBOX")
+        self.assertNotContains(response, 'name="_save"')
+        self.assertEqual(self.client.post(url, {"name": "Changed"}).status_code, 403)
+
+    def test_changelist_query_count_does_not_grow_with_rows(self) -> None:
+        one = get_query_count(self.client, self.changelist)
+        other = MailAccount.objects.create(email="other@example.com")
+        for i in range(3):
+            MailLabel.objects.create(account=other, label_id=f"L{i}", name=f"L{i}")
+        self.assertEqual(get_query_count(self.client, self.changelist), one)

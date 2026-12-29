@@ -118,6 +118,7 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   Each provider's connection details are to go in a model of its own, one-to-one with `MailAccount`.
 - **`MailLabel`** (mailtracker) is whatever a provider groups mail by, such as a Gmail label, an IMAP folder or a Microsoft category.
   Its `label_id` is unique within its account.
+  Its admin is read-only, and links each label's message count to its messages.
 - **`MailMessage`** (mailtracker) is one message's headers and flags, with its labels (many-to-many).
   Its `provider_message_id` is unique within its account.
   `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
