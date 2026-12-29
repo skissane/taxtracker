@@ -48,6 +48,7 @@ class GmailConnectionForm(forms.ModelForm[GmailConnection]):
         cleaned_data = self.cleaned_data
         upload = cleaned_data.get("client_secret_file")
         if upload is None:
+            self._check_new_client_has_secret(cleaned_data)
             return cleaned_data
         if upload.size is None or upload.size > gmail.MAX_CLIENT_SECRET_FILE_SIZE:
             self.add_error("client_secret_file", "Too big to be a client secret file.")
@@ -64,6 +65,12 @@ class GmailConnectionForm(forms.ModelForm[GmailConnection]):
             "project_id": parsed.project_id,
         }
         return cleaned_data
+
+    def _check_new_client_has_secret(self, cleaned_data: dict[str, Any]) -> None:
+        """A new client ID needs its own secret: the stored one is the old client's."""
+        if self.instance.encrypted_client_secret and not cleaned_data.get("client_secret"):
+            if cleaned_data.get("client_id", "") != self.initial.get("client_id", ""):
+                self.add_error("client_secret", "Enter the new client's secret too.")
 
     @override
     def save(self, commit: bool = True) -> GmailConnection:

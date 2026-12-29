@@ -178,6 +178,21 @@ class GmailConnectionAdminTests(TestCase):
         self.assertEqual(connection.refresh_token(), "")
         self.assertFalse(connection.needs_reconnect)
 
+    def test_new_client_id_needs_its_secret(self) -> None:
+        connection = self._connected()
+        data = {
+            "email": self.account.email,
+            "provider": "gmail",
+            "lookback_days": "7",
+            **_inline_management(1, 1),
+            "gmail_connection-0-id": str(connection.pk),
+            "gmail_connection-0-account": str(self.account.pk),
+            "gmail_connection-0-client_id": "client-2",
+        }
+        self.assertContains(self.client.post(self.change_url, data), "Enter the new client&#x27;s secret too.")
+        connection.refresh_from_db()
+        self.assertEqual(connection.client_id, "client-1")
+
     def test_enter_client_from_file(self) -> None:
         content = json.dumps({"web": {"client_id": "client-f", "client_secret": "secret-f", "project_id": "proj-f"}})
         upload = SimpleUploadedFile("client_secret_client-f.json", content.encode(), "application/json")

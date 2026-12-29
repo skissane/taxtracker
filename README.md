@@ -165,7 +165,7 @@ To keep config separate from data, set `LIFETRACKER_CONFIG_DIR`.
 For example, the secret key and initial admin password might come from a read-only secrets mount.
 The secret key and initial password file are then read from there, while the database stays in `/data`.
 A read-only config directory must already contain `secret_key`, `jwt_private_key.pem` and `jwt_jwks.json`, since they can't be generated there.
-To connect a Gmail account, it must also contain `encryption_key` (see [Gmail accounts](#gmail-accounts)).
+To connect a Gmail account, it must also contain `encryption_key`, unless `LIFETRACKER_ENCRYPTION_KEY_FILE` points elsewhere (see [Gmail accounts](#gmail-accounts)).
 `manage.py ensure_jwt_key` creates the last two.
 
 Static files (the admin's CSS/JS) are collected into the image at build time and served by WhiteNoise.
@@ -701,7 +701,7 @@ The mail tracker keeps the metadata of a Gmail account's messages, read with the
 Each mailbox needs its own Google Cloud project, as a project in **Personal** mode can only be used by the account that created it.
 Google doesn't need to verify such a project, and its refresh tokens don't expire after 7 days as a Testing app's do.
 
-1. Signed in to the [Google Cloud console](https://console.cloud.google.com/) as the mailbox's Google account, create a project.
+1. Sign in to the [Google Cloud console](https://console.cloud.google.com/) as the mailbox's Google account, and create a project.
 2. Under **APIs & Services**, enable the **Gmail API**.
 3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview), click **Get started**, and choose **Personal** as the audience.
 4. Under **Data Access**, add the `https://www.googleapis.com/auth/gmail.readonly` scope.

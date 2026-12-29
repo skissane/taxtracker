@@ -133,7 +133,8 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 
 Each mailbox has its own Google Cloud project in Personal mode, with a Web application OAuth client.
 The account's admin page has the client's fields as an inline, typed or from its downloaded `client_secret_<client id>.json`.
-The client secret field is write-only, and a new client ID drops the stored refresh token.
+The client secret field is write-only.
+A new client ID needs its own secret, and drops the stored refresh token.
 The inline's **Connect** button (`gmail_connect_view`) sends the owner to Google with PKCE, `access_type=offline` and `prompt=consent`.
 It keeps the `state` and code verifier in the session.
 Google sends the owner back to `/admin/mailtracker/mailaccount/gmail/callback/` (`gmail_callback_view`), one URL for every account.
