@@ -46,25 +46,41 @@ class GmailConnectionForm(forms.ModelForm[GmailConnection]):
     def clean(self) -> dict[str, Any]:
         super().clean()
         cleaned_data = self.cleaned_data
-        upload = cleaned_data.get("client_secret_file")
-        if upload is None:
+        if cleaned_data.get("client_secret_file") is None:
             self._check_new_client_has_secret(cleaned_data)
-            return cleaned_data
+        else:
+            self._read_client_secret_file(cleaned_data)
+        if not self.errors and cleaned_data.get("client_id") and cleaned_data.get("client_secret"):
+            self._check_client_with_google(cleaned_data["client_id"], cleaned_data["client_secret"])
+        return cleaned_data
+
+    def _read_client_secret_file(self, cleaned_data: dict[str, Any]) -> None:
+        """Fill in the client's fields from the uploaded file."""
+        upload = cleaned_data["client_secret_file"]
         if upload.size is None or upload.size > gmail.MAX_CLIENT_SECRET_FILE_SIZE:
             self.add_error("client_secret_file", "Too big to be a client secret file.")
-            return cleaned_data
+            return
         try:
             parsed = gmail.parse_client_secret_file(upload.read())
         except ValueError as e:
             self.add_error("client_secret_file", str(e))
-            return cleaned_data
+            return
         # The model's fields are set from cleaned_data after this.
         cleaned_data |= {
             "client_id": parsed.client_id,
             "client_secret": parsed.client_secret,
             "project_id": parsed.project_id,
         }
-        return cleaned_data
+
+    def _check_client_with_google(self, client_id: str, client_secret: str) -> None:
+        """Have Google check a new client ID or secret, so a wrong one shows now
+        rather than after the consent screen."""
+        try:
+            gmail.check_client(client_id, client_secret)
+        except gmail.ClientRejectedError as e:
+            self.add_error(None, f"Google rejected this client ID and secret ({e}).")
+        except gmail.TokenError as e:
+            self.add_error(None, f"Couldn't check the client ID and secret with Google: {e}")
 
     def _check_new_client_has_secret(self, cleaned_data: dict[str, Any]) -> None:
         """A new client ID needs its own secret: the stored one is the old client's."""

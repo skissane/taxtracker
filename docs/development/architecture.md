@@ -135,6 +135,9 @@ Each mailbox has its own Google Cloud project in Personal mode, with a Web appli
 The account's admin page has the client's fields as an inline, typed or from its downloaded `client_secret_<client id>.json`.
 The client secret field is write-only.
 A new client ID needs its own secret, and drops the stored refresh token.
+Saving a new client ID or secret has `gmail.check_client()` check it with Google, with no user, and the form fails if Google rejects it or can't be asked.
+Google's OAuth clients have no client credentials grant, so it asks for a made-up refresh token.
+Google answers `invalid_client` for a wrong client, and otherwise `invalid_grant` for the token, which isn't documented but is widely relied on.
 The inline's **Connect** button (`gmail_connect_view`) sends the owner to Google with PKCE, `access_type=offline` and `prompt=consent`.
 It keeps the `state` and code verifier in the session.
 Google sends the owner back to `/admin/mailtracker/mailaccount/gmail/callback/` (`gmail_callback_view`), one URL for every account.

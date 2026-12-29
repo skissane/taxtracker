@@ -712,6 +712,7 @@ Google doesn't need to verify such a project, and its refresh tokens don't expir
 6. Download the client's JSON file.
 7. In the admin, add a **Mail Account** with the mailbox's address.
    Under **Gmail Connection**, upload the JSON file (or type its client ID, client secret and project ID), and save.
+   Saving checks the client ID and secret with Google, and shows an error if Google rejects them.
 8. Click **Connect**, and grant access as the mailbox's Google account.
    Google sends you back to the account's page, which then says **Connected**.
 

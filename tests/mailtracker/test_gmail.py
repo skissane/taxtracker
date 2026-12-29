@@ -207,3 +207,40 @@ class AccessTokenTests(TestCase):
         self.connection.set_refresh_token("")
         with self.assertRaisesRegex(gmail.NeedsReconnectError, "Not connected"):
             gmail.access_token(self.connection)
+
+
+class CheckClientTests(SimpleTestCase):
+    def _check(self, outcome: requests.Response | Exception) -> None:
+        with mock.patch.object(requests, "post", side_effect=[outcome]) as post:
+            gmail.check_client("client-1", "secret-1")
+        self.assertEqual(
+            post.call_args.kwargs["data"],
+            {
+                "client_id": "client-1",
+                "client_secret": "secret-1",
+                "grant_type": "refresh_token",
+                "refresh_token": "lifetracker-client-check",
+            },
+        )
+
+    def test_accepted_client(self) -> None:
+        self._check(fake_response(400, {"error": "invalid_grant", "error_description": "Bad Request"}))
+
+    def test_rejected_client(self) -> None:
+        # What Google answers for a client ID it doesn't know.
+        unknown = fake_response(
+            401, {"error": "invalid_client", "error_description": "The OAuth client was not found."}
+        )
+        for response in [unknown, fake_response(401, {"error": "unauthorized_client"})]:
+            with self.subTest(response.content), self.assertRaises(gmail.ClientRejectedError):
+                self._check(response)
+
+    def test_other_answers_are_not_a_check(self) -> None:
+        outcomes: list[requests.Response | Exception] = [
+            fake_response(500, {"error": "internal_failure"}),
+            requests.ConnectionError("down"),
+            fake_response(200, {"access_token": "?"}),
+        ]
+        for outcome in outcomes:
+            with self.subTest(repr(outcome)), self.assertRaises(gmail.TokenError):
+                self._check(outcome)

@@ -111,6 +111,10 @@ class GmailConnectionAdminTests(TestCase):
         self.change_url = reverse("admin:mailtracker_mailaccount_change", args=[self.account.pk])
         self.connect_url = reverse("admin:mailtracker_mailaccount_gmail_connect", args=[self.account.pk])
         self.callback_url = reverse("admin:mailtracker_mailaccount_gmail_callback")
+        # Saving a new client ID or secret has Google check it.
+        patcher = mock.patch.object(gmail, "check_client")
+        self.check_client = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _post(self, connection: dict[str, object], *, initial: int = 0) -> None:
         data: dict[str, object] = {
@@ -145,6 +149,35 @@ class GmailConnectionAdminTests(TestCase):
         self.assertContains(response, "https://console.cloud.google.com/auth/clients/client-1?project=proj")
         self.assertContains(response, f'href="{self.connect_url}">Connect</a>')
         self.assertContains(response, f"<code>{self.callback_url}</code>")
+
+    def test_saving_client_checks_it_with_google(self) -> None:
+        self._post({"client_id": "client-1", "client_secret": "secret-1"})
+        self.check_client.assert_called_once_with("client-1", "secret-1")
+        self.check_client.reset_mock()
+        connection = GmailConnection.objects.get()
+        self._post(
+            {"id": connection.pk, "account": self.account.pk, "client_id": "client-1", "project_id": "p"}, initial=1
+        )
+        self.check_client.assert_not_called()
+
+    def test_client_google_rejects_is_not_saved(self) -> None:
+        cases = [
+            (gmail.ClientRejectedError("invalid_client: Unauthorized"), "Google rejected this client ID and secret"),
+            (gmail.TokenError("down"), "Couldn&#x27;t check the client ID and secret"),
+        ]
+        for error, message in cases:
+            with self.subTest(message):
+                self.check_client.side_effect = error
+                data = {
+                    "email": self.account.email,
+                    "provider": "gmail",
+                    "lookback_days": "7",
+                    **_inline_management(1),
+                    "gmail_connection-0-client_id": "client-1",
+                    "gmail_connection-0-client_secret": "wrong",
+                }
+                self.assertContains(self.client.post(self.change_url, data), message)
+        self.assertFalse(GmailConnection.objects.exists())
 
     def test_blank_secret_keeps_stored_one(self) -> None:
         connection = self._connected()

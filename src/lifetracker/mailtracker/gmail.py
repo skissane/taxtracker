@@ -40,6 +40,10 @@ class NeedsReconnectError(Exception):
     """There's no usable refresh token, so the owner has to reconnect."""
 
 
+class ClientRejectedError(Exception):
+    """Google says the OAuth client ID or secret is wrong."""
+
+
 class TokenError(Exception):
     """Google's token endpoint refused a request, or couldn't be reached."""
 
@@ -126,12 +130,9 @@ def start(connection: GmailConnection, redirect_uri: str) -> Authorization:
     return Authorization(f"{AUTH_URI}?{urllib.parse.urlencode(query)}", state, code_verifier)
 
 
-def _token_request(connection: GmailConnection, **fields: str) -> dict[str, Any]:
-    """POST ``fields`` to the token endpoint, with the client's credentials.
-
-    Raises ``DecryptionError`` if the client secret was stored with another key.
-    """
-    body = {"client_id": connection.client_id, "client_secret": connection.client_secret(), **fields}
+def _post_token(client_id: str, client_secret: str, **fields: str) -> dict[str, Any]:
+    """POST ``fields`` to the token endpoint, with the client's credentials."""
+    body = {"client_id": client_id, "client_secret": client_secret, **fields}
     try:
         response = requests.post(TOKEN_URI, data=body, timeout=_TIMEOUT_SECONDS)
     except requests.RequestException as e:
@@ -147,6 +148,35 @@ def _token_request(connection: GmailConnection, **fields: str) -> dict[str, Any]
         description = data.get("error_description")
         raise TokenError(f"{error}: {description}" if description else error or str(response.status_code), error)
     return data
+
+
+def _token_request(connection: GmailConnection, **fields: str) -> dict[str, Any]:
+    """``_post_token`` with the connection's client.
+
+    Raises ``DecryptionError`` if the client secret was stored with another key.
+    """
+    return _post_token(connection.client_id, connection.client_secret(), **fields)
+
+
+def check_client(client_id: str, client_secret: str) -> None:
+    """Check with Google that the client ID and secret are right, with no user.
+
+    Google's OAuth clients have no client credentials grant, so this asks for
+    a made-up refresh token: Google checks the client first, and answers
+    ``invalid_client`` if it's wrong, else ``invalid_grant`` for the token.
+    That isn't documented, but is widely relied on. Raises
+    ``ClientRejectedError`` if Google rejects the client, and ``TokenError``
+    if its answer is anything else, as then the client wasn't checked.
+    """
+    try:
+        _post_token(client_id, client_secret, grant_type="refresh_token", refresh_token="lifetracker-client-check")
+    except TokenError as e:
+        if e.error == "invalid_grant":
+            return
+        if e.error in {"invalid_client", "unauthorized_client"}:
+            raise ClientRejectedError(str(e)) from e
+        raise
+    raise TokenError("Google accepted a made-up refresh token.")
 
 
 def _profile_email(access_token: str) -> str:
