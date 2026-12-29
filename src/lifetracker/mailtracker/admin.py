@@ -49,7 +49,8 @@ class LabelListFilter(admin.SimpleListFilter):
     @override
     def queryset(self, request: HttpRequest, queryset: QuerySet[MailMessage]) -> QuerySet[MailMessage]:
         value = self.value()
-        if value is None:
+        # Ignore a hand-edited value that isn't a pk rather than fail with a 500.
+        if value is None or not value.isdecimal():
             return queryset
         return queryset.filter(labels__pk=value)
 

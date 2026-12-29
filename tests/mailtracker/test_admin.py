@@ -39,6 +39,7 @@ class MailMessageAdminTests(TestCase):
         self.assertEqual(self._subjects({"label": str(self.inbox.pk)}), {"Invoice"})
         self.assertEqual(self._subjects({"is_read__exact": "1"}), {"Hi"})
         self.assertEqual(self._subjects({"q": "shop"}), {"Invoice"})
+        self.assertEqual(self._subjects({"label": "abc"}), {"Invoice", "Hi"})
 
     def test_read_only(self) -> None:
         self.assertNotContains(self.client.get(self.changelist), "Add Mail Message")
@@ -74,6 +75,7 @@ class MailAccountAdminTests(TestCase):
                 "display_name": "Me",
                 "provider": "gmail",
                 "lookback_days": "14",
+                "last_synced_at": "2026-12-01 09:30:00",
                 "last_sync_error": "ignored",
             },
         )

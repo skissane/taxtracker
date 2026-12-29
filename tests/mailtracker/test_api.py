@@ -77,8 +77,9 @@ class MailTrackerAPITests(TestCase):
     def test_messages(self) -> None:
         body = self._get("list_mail_messages")
         self.assertEqual([item["subject"] for item in body["items"]], ["New", "Old"])
-        only = self._get("list_mail_messages", account_id=self.account.pk, limit=1)
-        self.assertEqual(only["count"], 1)
+        self.assertEqual(self._get("list_mail_messages", account_id=self.other.pk)["count"], 1)
+        only = self._get("list_mail_messages", limit=1, offset=1)
+        self.assertEqual(only["count"], 2)
         message = self._get("get_mail_message", self.old.pk)
         self.assertEqual(only["items"][0], message)
         self.assertEqual(message["labels"], sorted([self.inbox.pk, self.work.pk]))
