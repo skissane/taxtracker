@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from lifetracker.core import encryption
-from lifetracker.mailtracker import gmail
+from lifetracker.mailtracker import gmail, sync
 from lifetracker.mailtracker.admin import GmailConnectionForm
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
 from tests.admin_helpers import staff_client
@@ -343,3 +343,66 @@ class GmailConnectionAdminTests(TestCase):
         self._connected()
         client = staff_client("viewer", "view_mailaccount")
         self.assertEqual(client.get(self.connect_url).status_code, 403)
+
+
+class SyncViewTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com", lookback_days=7)
+        self.change_url = reverse("admin:mailtracker_mailaccount_change", args=[self.account.pk])
+        self.sync_url = reverse("admin:mailtracker_mailaccount_sync", args=[self.account.pk])
+
+    def _connect(self) -> GmailConnection:
+        connection = GmailConnection(account=self.account, client_id="client-1")
+        connection.set_client_secret("secret-1")
+        connection.set_refresh_token("refresh-1")
+        connection.save()
+        return connection
+
+    def test_change_page_links_to_sync(self) -> None:
+        self.assertContains(self.client.get(self.change_url), f'href="{self.sync_url}"')
+
+    def test_needs_connection(self) -> None:
+        response = self.client.get(self.sync_url, follow=True)
+        self.assertRedirects(response, self.change_url)
+        self.assertContains(response, "Connect the account before syncing it (Not connected)")
+
+    def test_form_defaults_to_accounts_lookback(self) -> None:
+        self._connect()
+        response = self.client.get(self.sync_url)
+        self.assertContains(response, 'name="lookback_days" value="7"')
+        self.assertContains(response, "Never synced")
+
+    def test_sync(self) -> None:
+        connection = self._connect()
+        result = sync.SyncResult(new=3, updated=2, gone=1)
+        with (
+            mock.patch.object(sync, "sync", return_value=result) as run,
+            mock.patch("lifetracker.mailtracker.admin.GmailAdapter") as adapter,
+        ):
+            response = self.client.post(self.sync_url, {"lookback_days": "30"}, follow=True)
+            account, connect, lookback_days = run.call_args.args
+            connect()
+        self.assertRedirects(response, self.change_url)
+        self.assertContains(response, "Synced me@example.com: 3 new, 2 updated, 1 gone.")
+        self.assertEqual((account, lookback_days), (self.account, 30))
+        adapter.assert_called_once_with(connection)
+
+    def test_sync_failure(self) -> None:
+        self._connect()
+        with mock.patch.object(sync, "sync", side_effect=sync.SyncError("Gmail is down")):
+            response = self.client.post(self.sync_url, {"lookback_days": "7"}, follow=True)
+        self.assertContains(response, "Syncing me@example.com failed: Gmail is down")
+
+    def test_invalid_lookback(self) -> None:
+        self._connect()
+        with mock.patch.object(sync, "sync") as run:
+            response = self.client.post(self.sync_url, {"lookback_days": "0"})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(run.called)
+
+    def test_staff_without_change_permission_cannot_sync(self) -> None:
+        self._connect()
+        client = staff_client("viewer", "view_mailaccount")
+        self.assertEqual(client.post(self.sync_url, {"lookback_days": "7"}).status_code, 403)

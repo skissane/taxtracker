@@ -26,8 +26,9 @@ It contains four apps, and two packages that aren't apps:
   It has `TaskType`, `Task` and `TaskAttachment`, with plain admin views and no custom templates.
 - `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
   It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailMessage` and `MailAttachment`.
-  It has plain admin views and its REST API endpoints (`mailtracker/api.py`).
+  It has admin views, the Sync now page's templates, and its REST API endpoints (`mailtracker/api.py`).
   `GmailConnection` and `mailtracker/gmail.py` connect an account to Gmail with OAuth (see [Gmail connection](#gmail-connection)).
+  `mailtracker/sync.py` and `mailtracker/gmail_sync.py` sync its messages from Gmail (see [Mail sync](#mail-sync)).
 - `src/lifetracker/api/` is not an app, but holds the REST API (see [REST API](rest-api.md)).
   `api/main.py` has its `NinjaAPI`, which adds each module's router.
   `api/pagination.py` has the page shape its lists share.
@@ -146,6 +147,22 @@ The callback checks the `state`, swaps the code for a refresh token, and checks 
 `mailtracker/gmail.py` calls Google's endpoints with `requests`, as `google-auth-oauthlib` has no type hints.
 Its `access_token()` is for a sync, which gets a new access token each time, as they're never stored.
 An `invalid_grant` there sets `needs_reconnect`, which the account's list and page show as "Needs reconnecting".
+
+### Mail sync
+
+The account page's **Sync now** button (`sync_view`) asks how many days back to look, defaulting to the account's `lookback_days`, and syncs in the request.
+`mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
+The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses, so another provider needs only a new adapter.
+The engine reads everything from the adapter first, then writes in one transaction.
+So a failed sync changes only the account's `last_sync_error`, and the database isn't locked while the provider is slow.
+It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
+It updates the read status and labels of messages it already has, and marks those in the window that the provider no longer lists as `gone`.
+`sync.set_labels()` refuses a label of another account, as the many-to-many can't.
+
+The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
+It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
+It fetches messages already stored with `format=minimal`.
+It fetches them in batch requests of 50, retrying those Gmail rate-limits (429, 5xx, or 403 `rateLimitExceeded`) with exponential backoff.
 
 ## File storage
 

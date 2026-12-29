@@ -1,0 +1,36 @@
+{% extends "admin/base_site.html" %}
+
+{% load i18n static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'core/admin_pages.css' %}">
+{% endblock extrastyle %}
+{% block breadcrumbs %}
+  <ol class="breadcrumbs">
+    <li><a href="{% url 'admin:index' %}">{% trans "Home" %}</a></li>
+    <li><a href="{% url 'admin:app_list' app_label='mailtracker' %}">{{ opts.app_config.verbose_name }}</a></li>
+    <li><a href="{% url 'admin:mailtracker_mailaccount_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a></li>
+    <li><a href="{% url 'admin:mailtracker_mailaccount_change' account.pk %}">{{ account }}</a></li>
+    <li aria-current="page">Sync now</li>
+  </ol>
+{% endblock breadcrumbs %}
+{% block content %}
+  <p>
+    Load the metadata of the messages received in the last few days.
+    {% if account.last_synced_at %}
+      Last synced {{ account.last_synced_at }}.
+    {% else %}
+      Never synced.
+    {% endif %}
+  </p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <div class="submit-row">
+      <input type="submit" value="Sync now" class="button default">
+      <a class="button cancel"
+         href="{% url 'admin:mailtracker_mailaccount_change' account.pk %}">Cancel</a>
+    </div>
+  </form>
+{% endblock content %}
