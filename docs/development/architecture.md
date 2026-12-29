@@ -164,7 +164,7 @@ The account page lists the account's five latest runs.
 `start()` runs the sync in a daemon thread of the gunicorn worker, as a full sync can take minutes.
 A second thread sets the run's `heartbeat_at` every 10 seconds, and touches the idle watchdog's request file, so the Machine isn't stopped mid-sync.
 A run killed with its process, such as by a deploy, stops beating.
-After 2 minutes without a heartbeat it shows as stopped, and the account's next `start()` or Sync now page marks it failed.
+After 2 minutes without a heartbeat it shows as stopped, and the account's next `start()` or Sync now page marks it failed, setting `last_sync_error`.
 
 `mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
 The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses.
@@ -175,7 +175,7 @@ It falls back to a full sync of `lookback_days` when there's no cursor, or the p
 It stores newly added messages, updates stored ones that changed, and ignores changes to messages it never stored.
 
 The engine fetches and writes 100 messages at a time, each batch in its own transaction, updating the run's progress.
-So the database isn't locked while the provider is slow.
+It calls the adapter outside its transactions, so the database isn't locked while the provider is slow.
 It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
 It updates the read status and labels of messages it already has.
 Only once every batch is done does it mark messages `gone`, store the new cursor and set `last_synced_at`.

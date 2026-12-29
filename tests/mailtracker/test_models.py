@@ -3,6 +3,7 @@ from typing import override
 
 from django.db import IntegrityError
 from django.test import TestCase
+from django.utils import timezone
 
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailSyncRun
 from tests.mailtracker.factories import make_message
@@ -91,6 +92,8 @@ class MailSyncRunTests(TestCase):
         later = self.started + MailSyncRun.STALE_AFTER
         self.assertFalse(run.is_stale(later))
         self.assertTrue(run.is_stale(later + datetime.timedelta(seconds=1)))
+        # outcome() goes by the real time.
+        run.heartbeat_at = timezone.now() - MailSyncRun.STALE_AFTER - datetime.timedelta(seconds=1)
         self.assertEqual(run.outcome(), "Stopped (no heartbeat)")
         run.status = MailSyncRun.Status.FAILED
         self.assertFalse(run.is_stale(later + datetime.timedelta(seconds=1)))

@@ -342,8 +342,9 @@ class _Sync:
         ]
 
     def execute(self) -> None:
+        label_infos = self.adapter.labels()
         with transaction.atomic():
-            labels = _store_labels(self.account, self.adapter.labels())
+            labels = _store_labels(self.account, label_infos)
         plan = self._plan()
         self.run.to_fetch = len(plan.new_ids) + len(plan.stored_ids)
         self._save_run("to_fetch")

@@ -80,6 +80,12 @@ class StartTests(TestCase):
         self.assertEqual((stale.status, stale.error), (MailSyncRun.Status.FAILED, sync_runs.STOPPED_ERROR))
         self.assertIsNotNone(stale.finished_at)
 
+    def test_expired_sync_is_the_accounts_last_error(self) -> None:
+        MailSyncRun.objects.create(account=self.account, heartbeat_at=timezone.now() - MailSyncRun.STALE_AFTER * 2)
+        self.assertEqual(sync_runs.expire_stale(self.account), 1)
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.last_sync_error, sync_runs.STOPPED_ERROR)
+
     def test_expire_stale_leaves_live_and_other_accounts_runs(self) -> None:
         old = timezone.now() - MailSyncRun.STALE_AFTER * 2
         live = MailSyncRun.objects.create(account=self.account)

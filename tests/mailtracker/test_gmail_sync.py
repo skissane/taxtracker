@@ -364,7 +364,10 @@ class GmailAdapterTests(SimpleTestCase):
         )
         first, second = (kwargs["params"] for _, _, kwargs in fake.calls)
         self.assertIn(("startHistoryId", "10"), first)
-        self.assertEqual({v for k, v in first if k == "historyTypes"}, set(gmail_sync._HISTORY_TYPES))
+        self.assertEqual(
+            {v for k, v in first if k == "historyTypes"},
+            {"messageAdded", "messageDeleted", "labelAdded", "labelRemoved"},
+        )
         self.assertEqual([v for k, v in second if k == "pageToken"], ["p2"])
 
     def test_no_changes(self) -> None:

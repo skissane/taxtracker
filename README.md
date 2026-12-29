@@ -725,8 +725,8 @@ Do the same when the account says **Needs reconnecting**, which means Google ref
 That happens if you revoke the app's access, or change the account's password.
 
 The account page's **Sync now** button starts a sync in the background, and opens the sync's page, which shows its progress until it's done.
-The first sync is full: it checks every message received in the last `lookback_days` days.
-Later syncs are incremental, checking only what changed since the last one, unless you tick **Full sync**.
+The first sync is full: it checks every message received in the last `lookback_days` days, leaving out drafts, spam and trash.
+Later syncs are incremental, checking only what changed since the last one, unless you tick **Full sync**, or Gmail no longer has the history they need.
 Gmail allows each user only a few hundred message fetches a minute, so a full sync of a busy mailbox takes a few minutes.
 The account page lists its recent syncs, with how long each took and what it found.
 

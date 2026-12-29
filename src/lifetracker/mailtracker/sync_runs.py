@@ -32,12 +32,17 @@ _REQUEST_FILE = idle_watchdog.request_file_from_env()
 
 
 def expire_stale(account: MailAccount, now: datetime.datetime | None = None) -> int:
-    """Mark the account's runs whose heartbeat has stopped as failed, and return how many."""
+    """Mark the account's runs whose heartbeat has stopped as failed, with
+    the account's ``last_sync_error``, and return how many."""
     now = timezone.now() if now is None else now
     stale = MailSyncRun.objects.filter(
         account=account, status=MailSyncRun.Status.RUNNING, heartbeat_at__lt=now - MailSyncRun.STALE_AFTER
     )
-    return stale.update(status=MailSyncRun.Status.FAILED, finished_at=now, error=STOPPED_ERROR)
+    expired = stale.update(status=MailSyncRun.Status.FAILED, finished_at=now, error=STOPPED_ERROR)
+    if expired:
+        account.last_sync_error = STOPPED_ERROR
+        account.save(update_fields=["last_sync_error"])
+    return expired
 
 
 def _start_thread(target: Callable[[], None]) -> None:
