@@ -404,10 +404,10 @@ class MailSyncRunAdmin(admin.ModelAdmin[MailSyncRun]):
         "updated",
         "gone",
         "quota_units",
-        "wait_seconds",
+        "waited",
         "error",
     )
-    readonly_fields = ("outcome", "took", "progress")
+    readonly_fields = ("outcome", "took", "progress", "waited")
 
     @override
     def has_add_permission(self, request: HttpRequest) -> bool:
@@ -428,6 +428,11 @@ class MailSyncRunAdmin(admin.ModelAdmin[MailSyncRun]):
     @admin.display(description="Took")
     def took(self, obj: MailSyncRun) -> str:
         return _duration(obj.duration())
+
+    @admin.display(description="Waited")
+    def waited(self, obj: MailSyncRun) -> str:
+        """``wait_seconds`` the way ``took`` shows a duration."""
+        return _duration(datetime.timedelta(seconds=obj.wait_seconds))
 
     @admin.display(description="Result")
     def result(self, obj: MailSyncRun) -> str:
