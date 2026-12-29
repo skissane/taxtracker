@@ -25,13 +25,14 @@ CI deploys every commit to `master`.
 
 ## Layout
 
-- `src/lifetracker/` is the Django project (settings, urls), with three apps.
+- `src/lifetracker/` is the Django project (settings, urls), with four apps.
 - `src/lifetracker/core/` (label `core`) is generic infrastructure any module can reuse, such as file storage, backups, auth and the REST API's tokens.
 - `src/lifetracker/taxtracker/` (label `taxtracker`) is the tax-tracking module.
 - `src/lifetracker/tasktracker/` (label `tasktracker`) is the task-tracking module.
+- `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (message metadata).
 - `src/lifetracker/api/` is not an app: it holds the REST API's `NinjaAPI` and model registry.
 - `src/lifetracker/cli/` holds `lifetracker-cli`, standalone `click` utilities unrelated to the Django app.
-- `taxtracker` and `tasktracker` depend on `core`, but not on each other, and `core` depends on neither.
+- The modules may depend on `core`, but not on each other, and `core` depends on none of them.
 - `tests/` mirrors the package layout, with one `test_<module>.py` per source module as a guideline.
 - `screenshot_tests/` holds Playwright screenshot tests.
 

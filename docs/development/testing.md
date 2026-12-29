@@ -6,7 +6,7 @@ Read it before you add a test file, a script, or a type annotation that mypy rej
 ## Test layout
 
 Tests live outside `src/`, in a top-level `tests/` tree that mirrors the package layout.
-It has `tests/core/`, `tests/taxtracker/`, `tests/tasktracker/` and `tests/cli/`.
+It has `tests/core/`, `tests/taxtracker/`, `tests/tasktracker/`, `tests/mailtracker/`, `tests/api/` and `tests/cli/`.
 Tests of `src/lifetracker/`'s own modules, such as `settings.py`, go directly in `tests/`.
 Each test file imports the code under test with absolute `lifetracker.*` imports.
 Aim for one test file per source file, named `test_<module>.py` after the module it tests.

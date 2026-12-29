@@ -186,6 +186,7 @@ INSTALLED_APPS = [
     "lifetracker.core",
     "lifetracker.taxtracker",
     "lifetracker.tasktracker",
+    "lifetracker.mailtracker",
 ]
 
 MIDDLEWARE = [
