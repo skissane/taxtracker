@@ -124,8 +124,13 @@ class SyncTests(TestCase):
         for name in ("a", "b", "c", "d"):
             make_message(self.account, name, received_at=recent)
         adapter = FakeAdapter({name: info(name) for name in ("a", "b", "new")})
-        with mock.patch.object(sync, "_IN_CHUNK_SIZE", 1):
+        with (
+            mock.patch.object(sync, "_IN_CHUNK_SIZE", 1),
+            mock.patch.object(sync, "_chunks", wraps=sync._chunks) as chunks,
+        ):
             self.assertEqual(str(self._sync(adapter)), "1 new, 2 updated, 2 gone")
+        # The listed ids, then the unseen stored ones.
+        self.assertEqual([len(call.args[0]) for call in chunks.call_args_list], [3, 2])
         self.assertEqual(
             set(MailMessage.objects.filter(gone=True).values_list("provider_message_id", flat=True)), {"c", "d"}
         )
