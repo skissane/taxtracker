@@ -27,6 +27,7 @@ It contains four apps, and two packages that aren't apps:
 - `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
   It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailMessage` and `MailAttachment`.
   It has plain admin views and its REST API endpoints (`mailtracker/api.py`).
+  `GmailConnection` and `mailtracker/gmail.py` connect an account to Gmail with OAuth (see [Gmail connection](#gmail-connection)).
 - `src/lifetracker/api/` is not an app, but holds the REST API (see [REST API](rest-api.md)).
   `api/main.py` has its `NinjaAPI`, which adds each module's router.
   `api/pagination.py` has the page shape its lists share.
@@ -52,6 +53,7 @@ It contains four apps, and two packages that aren't apps:
 - the idle watchdog (`core/idle_watchdog.py`) and the uptime log it writes (`core/uptime_log.py`), both described in [Deployment](deployment.md);
 - the client IP record (`core/client_ips.py`) and its IPs' locations (`core/ip_location.py`), both described in [Client IPs](client-ips.md);
 - the SQLite helpers those share (`core/sqlite_helpers.py`);
+- encryption of secrets stored in the database (`core/encryption.py`), with its key file (see [Secret key and configuration](#secret-key-and-configuration));
 - the JWT cookie for the authenticating front proxy, and that proxy's config (`core/jwt_auth.py`, `core/auth_whitelist.py` and `core/envoy_config.py`, see [Auth front layer](auth.md));
 - REST API tokens and the API's authentication (`core/api_tokens.py`, with `APIToken`), and the API's core endpoints (`core/api.py`, see [REST API](rest-api.md));
 - a client for the Fly Machines API over the Machine's `/.fly/api` socket (`core/fly_api.py`, with no Django imports, see [Deployment](deployment.md));
@@ -64,7 +66,7 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
 `core/tree_admin.py` uses that for changelists, and for `parent` list filters, which offer only the nodes that are some row's parent.
 
 `taxtracker` and `tasktracker` depend on `core`, through their attachments' `file_type` FK and `DatabaseStorage`.
-`mailtracker` doesn't depend on `core` yet.
+`mailtracker` depends on `core` only for `core/encryption.py`.
 `core` depends on none of the modules, and they don't depend on each other.
 
 ## Models
@@ -121,6 +123,29 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
   Its admin is read-only, as only syncing writes messages.
 - **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
+- **`GmailConnection`** (mailtracker) is one-to-one with a Gmail `MailAccount`.
+  It holds the account's OAuth client, and the refresh token the owner granted.
+  The client ID and Google Cloud project ID are plain text, but the client secret and refresh token are encrypted.
+  They're read only through its `client_secret()` and `refresh_token()` methods.
+  `needs_reconnect` is set when Google refuses the refresh token.
+
+### Gmail connection
+
+Each mailbox has its own Google Cloud project in Personal mode, with a Web application OAuth client.
+The account's admin page has the client's fields as an inline, typed or from its downloaded `client_secret_<client id>.json`.
+The client secret field is write-only.
+A new client ID needs its own secret, and drops the stored refresh token.
+Saving a new client ID or secret has `gmail.check_client()` check it with Google, with no user, and the form fails if Google rejects it or can't be asked.
+Google's OAuth clients have no client credentials grant, so it asks for a made-up refresh token.
+Google answers `invalid_client` for a wrong client, and otherwise `invalid_grant` for the token, which isn't documented but is widely relied on.
+The inline's **Connect** button (`gmail_connect_view`) sends the owner to Google with PKCE, `access_type=offline` and `prompt=consent`.
+It keeps the `state` and code verifier in the session.
+Google sends the owner back to `/admin/mailtracker/mailaccount/gmail/callback/` (`gmail_callback_view`), one URL for every account.
+That's a top-level GET from a logged-in browser, so the SameSite=Lax JWT cookie gets it past Envoy.
+The callback checks the `state`, swaps the code for a refresh token, and checks that the mailbox's address is the account's.
+`mailtracker/gmail.py` calls Google's endpoints with `requests`, as `google-auth-oauthlib` has no type hints.
+Its `access_token()` is for a sync, which gets a new access token each time, as they're never stored.
+An `invalid_grant` there sets `needs_reconnect`, which the account's list and page show as "Needs reconnecting".
 
 ## File storage
 
@@ -163,6 +188,10 @@ The Django `SECRET_KEY` is stored in `~/.config/lifetracker/secret_key`, which i
 On first run under the new config location, a key from the pre-rename `~/.config/taxtracker/secret_key` is copied forward if it exists.
 That way existing sessions and logins survive.
 The JWT key pair (see [Auth front layer](auth.md)) lives there too.
+So does `encryption_key`, the Fernet key for secrets stored in the database (`core/encryption.py`), created on first use.
+`LIFETRACKER_ENCRYPTION_KEY_FILE` overrides its path.
+A DB download or cloud backup then holds only those secrets' ciphertext.
+A database restored without the key loads, but its Gmail accounts need their client secret entered again and reconnecting.
 The key's directory is `settings.LIFETRACKER_CONFIG_DIR`.
 That's `$LIFETRACKER_CONFIG_DIR` if set, else `$LIFETRACKER_DATA_DIR` if set (the Docker image sets it to `/data`), else `~/.config/lifetracker`.
 The legacy key is only copied for the `~/.config` default.

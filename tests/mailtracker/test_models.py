@@ -1,7 +1,9 @@
+from typing import override
+
 from django.db import IntegrityError
 from django.test import TestCase
 
-from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel
+from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel
 from tests.mailtracker.factories import make_message
 
 
@@ -34,3 +36,37 @@ class MailModelTests(TestCase):
         message = make_message(MailAccount.objects.create(email="me@example.com"), "m1")
         self.assertEqual(str(MailAttachment.objects.create(message=message, filename="a.pdf")), "a.pdf")
         self.assertEqual(str(MailAttachment.objects.create(message=message)), "(no filename)")
+
+
+class GmailConnectionTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.connection = GmailConnection(account=MailAccount.objects.create(email="me@example.com"), client_id="c")
+
+    def test_str(self) -> None:
+        self.assertEqual(str(self.connection), "Gmail connection for me@example.com")
+
+    def test_secrets_stored_encrypted(self) -> None:
+        self.assertEqual((self.connection.client_secret(), self.connection.refresh_token()), ("", ""))
+        self.connection.set_client_secret("secret-1")
+        self.connection.set_refresh_token("refresh-1")
+        self.connection.save()
+        stored = GmailConnection.objects.get()
+        self.assertNotIn("secret-1", stored.encrypted_client_secret)
+        self.assertNotIn("refresh-1", stored.encrypted_refresh_token)
+        self.assertEqual((stored.client_secret(), stored.refresh_token()), ("secret-1", "refresh-1"))
+        stored.set_refresh_token("")
+        self.assertEqual(stored.encrypted_refresh_token, "")
+
+    def test_status(self) -> None:
+        self.assertEqual(self.connection.status(), "Not connected")
+        self.connection.set_client_secret("secret-1")
+        self.connection.set_refresh_token("refresh-1")
+        self.assertEqual(self.connection.status(), "Connected")
+        self.connection.needs_reconnect = True
+        self.assertEqual(self.connection.status(), "Needs reconnecting")
+        self.connection.needs_reconnect = False
+        self.connection.encrypted_refresh_token = "from another key"
+        self.assertEqual(self.connection.status(), "Needs reconnecting (stored with a different encryption key)")
+        self.connection.encrypted_client_secret = "from another key"
+        self.assertIn("enter it again", self.connection.status())

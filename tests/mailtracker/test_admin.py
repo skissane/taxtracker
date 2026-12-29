@@ -1,10 +1,17 @@
+import json
 from typing import override
+from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel, MailMessage
+from lifetracker.core import encryption
+from lifetracker.mailtracker import gmail
+from lifetracker.mailtracker.admin import GmailConnectionForm
+from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
+from tests.admin_helpers import staff_client
 from tests.core.query_count import get_query_count
 from tests.mailtracker.factories import make_message
 
@@ -65,6 +72,16 @@ class MailMessageAdminTests(TestCase):
         self.assertEqual(get_query_count(self.client, self.changelist), before)
 
 
+def _inline_management(total: int, initial: int = 0) -> dict[str, str]:
+    """The Gmail connection inline's management form."""
+    return {
+        "gmail_connection-TOTAL_FORMS": str(total),
+        "gmail_connection-INITIAL_FORMS": str(initial),
+        "gmail_connection-MIN_NUM_FORMS": "0",
+        "gmail_connection-MAX_NUM_FORMS": "1",
+    }
+
+
 class MailAccountAdminTests(TestCase):
     def test_add_account_leaves_sync_fields_alone(self) -> None:
         self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
@@ -77,6 +94,7 @@ class MailAccountAdminTests(TestCase):
                 "lookback_days": "14",
                 "last_synced_at": "2026-12-01 09:30:00",
                 "last_sync_error": "ignored",
+                **_inline_management(0),
             },
         )
         self.assertEqual(response.status_code, 302)
@@ -84,3 +102,244 @@ class MailAccountAdminTests(TestCase):
         self.assertEqual(account.lookback_days, 14)
         self.assertIsNone(account.last_synced_at)
         self.assertEqual(account.last_sync_error, "")
+
+
+class GmailConnectionAdminTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com")
+        self.change_url = reverse("admin:mailtracker_mailaccount_change", args=[self.account.pk])
+        self.connect_url = reverse("admin:mailtracker_mailaccount_gmail_connect", args=[self.account.pk])
+        self.callback_url = reverse("admin:mailtracker_mailaccount_gmail_callback")
+        # Saving a new client ID or secret has Google check it.
+        patcher = mock.patch.object(gmail, "check_client")
+        self.check_client = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _post(self, connection: dict[str, object], *, initial: int = 0) -> None:
+        data: dict[str, object] = {
+            "email": self.account.email,
+            "display_name": "",
+            "provider": "gmail",
+            "lookback_days": "7",
+            **_inline_management(1, initial),
+        }
+        data |= {f"gmail_connection-0-{name}": value for name, value in connection.items()}
+        response = self.client.post(self.change_url, data)
+        self.assertEqual(response.status_code, 302, response.context and response.context["errors"])
+
+    def _connected(self) -> GmailConnection:
+        connection = GmailConnection(account=self.account, client_id="client-1")
+        connection.set_client_secret("secret-1")
+        connection.save()
+        return connection
+
+    def test_callback_url(self) -> None:
+        self.assertEqual(self.callback_url, "/admin/mailtracker/mailaccount/gmail/callback/")
+
+    def test_enter_client_typed(self) -> None:
+        self._post({"client_id": "client-1", "project_id": "proj", "client_secret": "secret-1"})
+        connection = GmailConnection.objects.get()
+        self.assertEqual((connection.client_id, connection.project_id), ("client-1", "proj"))
+        self.assertEqual(connection.client_secret(), "secret-1")
+        self.assertNotIn("secret-1", connection.encrypted_client_secret)
+
+        response = self.client.get(self.change_url)
+        self.assertNotContains(response, "secret-1")
+        self.assertContains(response, "https://console.cloud.google.com/auth/clients/client-1?project=proj")
+        self.assertContains(response, f'href="{self.connect_url}">Connect</a>')
+        self.assertContains(response, f"<code>{self.callback_url}</code>")
+
+    def test_saving_client_checks_it_with_google(self) -> None:
+        self._post({"client_id": "client-1", "client_secret": "secret-1"})
+        self.check_client.assert_called_once_with("client-1", "secret-1")
+        self.check_client.reset_mock()
+        connection = GmailConnection.objects.get()
+        self._post(
+            {"id": connection.pk, "account": self.account.pk, "client_id": "client-1", "project_id": "p"}, initial=1
+        )
+        self.check_client.assert_not_called()
+
+    def test_form_save_without_commit(self) -> None:
+        form = GmailConnectionForm(
+            {"client_id": "client-1", "client_secret": "secret-1"}, instance=GmailConnection(account=self.account)
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        connection = form.save(commit=False)
+        self.assertEqual(connection.client_secret(), "secret-1")
+        self.assertFalse(GmailConnection.objects.exists())
+
+    def test_client_google_rejects_is_not_saved(self) -> None:
+        cases = [
+            (gmail.ClientRejectedError("invalid_client: Unauthorized"), "Google rejected this client ID and secret"),
+            (gmail.TokenError("down"), "Couldn&#x27;t check the client ID and secret"),
+        ]
+        for error, message in cases:
+            with self.subTest(message):
+                self.check_client.side_effect = error
+                data = {
+                    "email": self.account.email,
+                    "provider": "gmail",
+                    "lookback_days": "7",
+                    **_inline_management(1),
+                    "gmail_connection-0-client_id": "client-1",
+                    "gmail_connection-0-client_secret": "wrong",
+                }
+                self.assertContains(self.client.post(self.change_url, data), message)
+        self.assertFalse(GmailConnection.objects.exists())
+
+    def test_blank_secret_keeps_stored_one(self) -> None:
+        connection = self._connected()
+        connection.set_refresh_token("refresh-1")
+        connection.save()
+        self._post(
+            {
+                "id": connection.pk,
+                "account": self.account.pk,
+                "client_id": "client-1",
+                "project_id": "proj",
+                "client_secret": "",
+            },
+            initial=1,
+        )
+        connection.refresh_from_db()
+        self.assertEqual((connection.project_id, connection.client_secret()), ("proj", "secret-1"))
+        self.assertEqual(connection.refresh_token(), "refresh-1")
+
+    def test_new_client_id_drops_refresh_token(self) -> None:
+        connection = self._connected()
+        connection.set_refresh_token("refresh-1")
+        connection.needs_reconnect = True
+        connection.save()
+        self._post(
+            {"id": connection.pk, "account": self.account.pk, "client_id": "client-2", "client_secret": "secret-2"},
+            initial=1,
+        )
+        connection.refresh_from_db()
+        self.assertEqual((connection.client_id, connection.client_secret()), ("client-2", "secret-2"))
+        self.assertEqual(connection.refresh_token(), "")
+        self.assertFalse(connection.needs_reconnect)
+
+    def test_new_client_id_needs_its_secret(self) -> None:
+        connection = self._connected()
+        data = {
+            "email": self.account.email,
+            "provider": "gmail",
+            "lookback_days": "7",
+            **_inline_management(1, 1),
+            "gmail_connection-0-id": str(connection.pk),
+            "gmail_connection-0-account": str(self.account.pk),
+            "gmail_connection-0-client_id": "client-2",
+        }
+        self.assertContains(self.client.post(self.change_url, data), "Enter the new client&#x27;s secret too.")
+        connection.refresh_from_db()
+        self.assertEqual(connection.client_id, "client-1")
+
+    def test_enter_client_from_file(self) -> None:
+        content = json.dumps({"web": {"client_id": "client-f", "client_secret": "secret-f", "project_id": "proj-f"}})
+        upload = SimpleUploadedFile("client_secret_client-f.json", content.encode(), "application/json")
+        self._post({"client_id": "typed", "client_secret_file": upload})
+        connection = GmailConnection.objects.get()
+        self.assertEqual((connection.client_id, connection.project_id), ("client-f", "proj-f"))
+        self.assertEqual(connection.client_secret(), "secret-f")
+
+    def test_rejects_bad_file(self) -> None:
+        installed = json.dumps({"installed": {"client_id": "c", "client_secret": "s"}}).encode()
+        big = b" " * (gmail.MAX_CLIENT_SECRET_FILE_SIZE + 1)
+        for content, message in [(installed, "Not a Web application client"), (big, "Too big")]:
+            with self.subTest(message):
+                data = {
+                    "email": self.account.email,
+                    "provider": "gmail",
+                    "lookback_days": "7",
+                    **_inline_management(1),
+                    "gmail_connection-0-client_secret_file": SimpleUploadedFile("c.json", content),
+                }
+                response = self.client.post(self.change_url, data)
+                self.assertContains(response, message)
+        self.assertFalse(GmailConnection.objects.exists())
+
+    def test_status_in_changelist(self) -> None:
+        other = MailAccount.objects.create(email="other@example.com")
+        connection = self._connected()
+        connection.set_refresh_token("refresh-1")
+        connection.save()
+        GmailConnection.objects.create(account=other, client_id="c", needs_reconnect=True, encrypted_refresh_token="x")
+        response = self.client.get(reverse("admin:mailtracker_mailaccount_changelist"))
+        self.assertContains(response, "Connected")
+        self.assertContains(response, "Needs reconnecting")
+
+    def test_no_connect_button_without_client(self) -> None:
+        self.assertContains(self.client.get(self.change_url), "Save a client ID and client secret, then connect.")
+        GmailConnection.objects.create(account=self.account, client_id="client-1")
+        response = self.client.get(self.change_url)
+        self.assertContains(response, "Save a client ID and client secret, then connect.")
+        self.assertNotContains(response, self.connect_url)
+
+    def test_connect_needs_client(self) -> None:
+        response = self.client.get(self.connect_url)
+        self.assertRedirects(response, self.change_url)
+        self.assertNotIn("_mailtracker_gmail_oauth", self.client.session)
+
+    def test_connect_with_secret_from_other_key(self) -> None:
+        GmailConnection.objects.create(account=self.account, client_id="c", encrypted_client_secret="garbage")
+        response = self.client.get(self.connect_url, follow=True)
+        self.assertContains(response, "different encryption key")
+
+    def _connect(self) -> str:
+        """Start connecting, returning the state Google is to send back."""
+        response = self.client.get(self.connect_url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith(gmail.AUTH_URI))
+        pending = self.client.session["_mailtracker_gmail_oauth"]
+        self.assertEqual(pending["account_id"], self.account.pk)
+        self.assertIn("redirect_uri=http%3A%2F%2Ftestserver%2Fadmin%2Fmailtracker%2F", response["Location"])
+        return str(pending["state"])
+
+    def test_connect_and_callback(self) -> None:
+        connection = self._connected()
+        state = self._connect()
+        with mock.patch.object(gmail, "finish", return_value="refresh-9") as finish:
+            response = self.client.get(self.callback_url, {"state": state, "code": "the-code"}, follow=True)
+        self.assertRedirects(response, self.change_url)
+        self.assertContains(response, "Connected me@example.com to Gmail.")
+        self.assertContains(response, f'href="{self.connect_url}">Reconnect</a>')
+        args = finish.call_args.args
+        self.assertEqual(args[1], "http://testserver" + self.callback_url)
+        self.assertEqual(args[3], "the-code")
+        connection.refresh_from_db()
+        self.assertEqual(connection.refresh_token(), "refresh-9")
+        self.assertIsNotNone(connection.connected_at)
+        self.assertEqual(connection.status(), "Connected")
+        self.assertNotIn("_mailtracker_gmail_oauth", self.client.session)
+
+    def test_callback_rejects_wrong_or_reused_state(self) -> None:
+        self._connected()
+        self._connect()
+        with mock.patch.object(gmail, "finish", side_effect=AssertionError("finished")):
+            response = self.client.get(self.callback_url, {"state": "forged", "code": "c"}, follow=True)
+            self.assertContains(response, "wasn&#x27;t started here")
+            # The forged try used up the pending authorization.
+            self.assertNotIn("_mailtracker_gmail_oauth", self.client.session)
+
+    def test_callback_failures(self) -> None:
+        self._connected()
+        cases: list[tuple[dict[str, str], object, str]] = [
+            ({"error": "access_denied"}, None, "Google didn&#x27;t grant access: access_denied"),
+            ({}, None, "Connecting failed"),
+            ({"code": "c"}, gmail.ConnectError("Access was granted for else@example.com"), "else@example.com"),
+            ({"code": "c"}, encryption.DecryptionError(), "different encryption key"),
+        ]
+        for query, error, message in cases:
+            with self.subTest(message), mock.patch.object(gmail, "finish", side_effect=error):
+                state = self._connect()
+                response = self.client.get(self.callback_url, {"state": state, **query}, follow=True)
+                self.assertRedirects(response, self.change_url)
+                self.assertContains(response, message)
+        self.assertEqual(GmailConnection.objects.get().refresh_token(), "")
+
+    def test_staff_without_change_permission_cannot_connect(self) -> None:
+        self._connected()
+        client = staff_client("viewer", "view_mailaccount")
+        self.assertEqual(client.get(self.connect_url).status_code, 403)

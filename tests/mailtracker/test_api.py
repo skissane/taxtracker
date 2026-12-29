@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel
+from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel
 from tests.mailtracker.factories import WHEN, make_message
 
 
@@ -105,3 +105,26 @@ class MailTrackerAPITests(TestCase):
         )
         self.assertEqual(self._get("list_mail_attachments", message_id=self.new.pk)["count"], 0)
         self.assertEqual(self._get("list_mail_attachments")["count"], 1)
+
+    def test_gmail_connections_never_include_secrets(self) -> None:
+        connection = GmailConnection(account=self.account, client_id="client-1", project_id="proj", connected_at=WHEN)
+        connection.set_client_secret("secret-1")
+        connection.set_refresh_token("refresh-1")
+        connection.save()
+        GmailConnection.objects.create(account=self.other, needs_reconnect=True)
+        expected = {
+            "id": connection.pk,
+            "account_id": self.account.pk,
+            "client_id": "client-1",
+            "project_id": "proj",
+            "connected_at": "2026-12-01T09:30:00Z",
+            "needs_reconnect": False,
+        }
+        body = self._get("list_gmail_connections")
+        self.assertEqual(body["count"], 2)
+        self.assertEqual(body["items"][0], expected)
+        self.assertTrue(body["items"][1]["needs_reconnect"])
+        self.assertEqual(self._get("get_gmail_connection", connection.pk), expected)
+        response = self.client.get(reverse("api:list_gmail_connections"))
+        self.assertNotIn(connection.encrypted_client_secret, response.content.decode())
+        self.assertNotIn(connection.encrypted_refresh_token, response.content.decode())
