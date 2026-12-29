@@ -72,6 +72,7 @@ class MailTrackerAPITests(TestCase):
             },
         )
         self.assertEqual(self._get("list_mail_labels", account_id=self.other.pk), {"count": 0, "items": []})
+        self.assertEqual(self._get("list_mail_labels")["count"], 2)
 
     def test_messages(self) -> None:
         body = self._get("list_mail_messages")
@@ -102,3 +103,4 @@ class MailTrackerAPITests(TestCase):
             },
         )
         self.assertEqual(self._get("list_mail_attachments", message_id=self.new.pk)["count"], 0)
+        self.assertEqual(self._get("list_mail_attachments")["count"], 1)
