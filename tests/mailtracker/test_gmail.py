@@ -67,7 +67,7 @@ class ClientSecretFileTests(SimpleTestCase):
     def test_message_url(self) -> None:
         self.assertEqual(
             gmail.message_url("me+x@example.com", "18c2f0a1b2c3d4e5"),
-            "https://mail.google.com/mail/u/me%2Bx@example.com/#all/18c2f0a1b2c3d4e5",
+            "https://mail.google.com/mail/?authuser=me%2Bx%40example.com#all/18c2f0a1b2c3d4e5",
         )
 
     def test_console_url(self) -> None:
