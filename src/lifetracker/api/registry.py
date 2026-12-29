@@ -23,6 +23,7 @@ from lifetracker.mailtracker.api import (
     MailAttachmentOut,
     MailLabelOut,
     MailMessageOut,
+    MailSyncRunOut,
 )
 from lifetracker.taxtracker.api import FinancialYearOut
 
@@ -65,10 +66,13 @@ MODELS: Mapping[str, Exposed | Excluded] = {
     "tasktracker.TaskType": Excluded(_NOT_YET),
     "tasktracker.Task": Excluded(_NOT_YET),
     "tasktracker.TaskAttachment": Excluded(_NOT_YET),
-    "mailtracker.MailAccount": Exposed(MailAccountOut),
+    "mailtracker.MailAccount": Exposed(
+        MailAccountOut, {"sync_cursor": "The sync's own bookkeeping, meaningful only to the provider."}
+    ),
     "mailtracker.MailLabel": Exposed(MailLabelOut),
     "mailtracker.MailMessage": Exposed(MailMessageOut),
     "mailtracker.MailAttachment": Exposed(MailAttachmentOut),
+    "mailtracker.MailSyncRun": Exposed(MailSyncRunOut),
     "mailtracker.GmailConnection": Exposed(
         GmailConnectionOut,
         {

@@ -11,8 +11,9 @@ And strict mypy can check handwritten Pydantic schemas.
 
 `api/main.py`'s `NinjaAPI` (URL namespace `api`) adds core's router at the root (`/api/v1/client-ips`).
 It adds each module's router under its label, such as taxtracker's (`/api/v1/taxtracker/financial-years`).
-The mailtracker router (`/api/v1/mailtracker/`) lists accounts, labels, messages, attachments and Gmail connections.
-It gets one account, message or Gmail connection.
+The mailtracker router (`/api/v1/mailtracker/`) lists accounts, labels, messages, attachments, sync runs and Gmail connections.
+It gets one account, message, sync run or Gmail connection.
+An account's `sync_cursor` isn't exposed, as only the provider can make sense of it.
 A Gmail connection's encrypted client secret and refresh token are in `SENSITIVE_FIELDS`, so no schema can include them.
 `ninja` is in `INSTALLED_APPS` only for its static Swagger UI, at `/api/v1/docs`.
 The schema is at `/api/v1/openapi.json`.

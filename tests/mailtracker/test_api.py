@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel
+from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailSyncRun
 from tests.mailtracker.factories import WHEN, make_message
 
 
@@ -128,3 +128,45 @@ class MailTrackerAPITests(TestCase):
         response = self.client.get(reverse("api:list_gmail_connections"))
         self.assertNotIn(connection.encrypted_client_secret, response.content.decode())
         self.assertNotIn(connection.encrypted_refresh_token, response.content.decode())
+
+    def test_sync_runs(self) -> None:
+        started = WHEN + datetime.timedelta(days=2)
+        older = MailSyncRun.objects.create(
+            account=self.account,
+            status=MailSyncRun.Status.SUCCEEDED,
+            started_at=WHEN,
+            finished_at=WHEN + datetime.timedelta(minutes=2),
+            heartbeat_at=WHEN,
+            to_fetch=5,
+            fetched=5,
+            new=2,
+            updated=3,
+            quota_units=100,
+            wait_seconds=1.5,
+        )
+        newer = MailSyncRun.objects.create(account=self.other, started_at=started, heartbeat_at=started)
+        body = self._get("list_mail_sync_runs")
+        self.assertEqual([item["id"] for item in body["items"]], [newer.pk, older.pk])
+        self.assertEqual(
+            self._get("get_mail_sync_run", older.pk),
+            {
+                "id": older.pk,
+                "account_id": self.account.pk,
+                "kind": "full",
+                "lookback_days": None,
+                "status": "succeeded",
+                "started_at": "2026-12-01T09:30:00Z",
+                "finished_at": "2026-12-01T09:32:00Z",
+                "heartbeat_at": "2026-12-01T09:30:00Z",
+                "to_fetch": 5,
+                "fetched": 5,
+                "new": 2,
+                "updated": 3,
+                "gone": 0,
+                "quota_units": 100,
+                "wait_seconds": 1.5,
+                "error": "",
+            },
+        )
+        self.assertEqual(self._get("list_mail_sync_runs", account_id=self.account.pk)["count"], 1)
+        self.assertEqual(self.client.get(reverse("api:get_mail_sync_run", args=[999])).status_code, 404)

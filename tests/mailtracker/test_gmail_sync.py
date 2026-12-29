@@ -14,7 +14,7 @@ from django.test import SimpleTestCase
 
 from lifetracker.mailtracker import gmail, gmail_sync
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailLabel
-from lifetracker.mailtracker.sync import AttachmentInfo, LabelInfo, Mailbox, MessageState
+from lifetracker.mailtracker.sync import AttachmentInfo, Changes, LabelInfo, Mailbox, MessageState, Usage
 from tests.mailtracker.test_gmail import fake_response
 
 BATCH_BOUNDARY = "batch_response"
@@ -90,6 +90,10 @@ class Gmail:
         ]
 
 
+# Every wait of a request retried until the adapter gives up.
+ALL_RETRY_WAITS = [1, 2, 4, 8, 16, 32, 64, 64]
+
+
 class GmailAdapterTests(SimpleTestCase):
     @override
     def setUp(self) -> None:
@@ -97,10 +101,17 @@ class GmailAdapterTests(SimpleTestCase):
         self.access_token = patcher.start()
         self.addCleanup(patcher.stop)
         self.sleeps: list[float] = []
+        self.clock = 1000.0
 
-    def _adapter(self, fake: Gmail) -> gmail_sync.GmailAdapter:
+    def _sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.clock += seconds
+
+    def _adapter(self, fake: Gmail, units_per_minute: int = gmail_sync.UNITS_PER_MINUTE) -> gmail_sync.GmailAdapter:
         connection = GmailConnection(account=MailAccount(email="me@example.com"))
-        adapter = gmail_sync.GmailAdapter(connection, sleep=self.sleeps.append)
+        adapter = gmail_sync.GmailAdapter(
+            connection, sleep=self._sleep, clock=lambda: self.clock, units_per_minute=units_per_minute
+        )
         patcher = mock.patch.object(adapter._session, "request", side_effect=fake)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -142,11 +153,53 @@ class GmailAdapterTests(SimpleTestCase):
         self.assertEqual(self.sleeps, [1, 2])
 
     def test_gives_up(self) -> None:
-        answers = [fake_response(429, {"error": {"message": "Too many"}})] * 6
+        answers = [fake_response(429, {"error": {"message": "Too many"}})] * (len(ALL_RETRY_WAITS) + 1)
         fake = Gmail({("GET", "/gmail/v1/users/me/labels"): answers})
-        with self.assertRaisesRegex(gmail_sync.GmailApiError, "429: Too many"):
+        with self.assertRaisesRegex(gmail_sync.GmailApiError, "429: Too many") as raised:
             self._adapter(fake).labels()
-        self.assertEqual(self.sleeps, [1, 2, 4, 8, 16])
+        self.assertEqual(self.sleeps, ALL_RETRY_WAITS)
+        self.assertEqual(raised.exception.status, 429)
+
+    def test_retries_quota_errors(self) -> None:
+        cases = {
+            "resource exhausted": {"error": {"code": 403, "status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded"}},
+            "quota exceeded": {"error": {"errors": [{"reason": "quotaExceeded", "domain": "usageLimits"}]}},
+            "user rate limit": {"error": {"errors": [{"reason": "userRateLimitExceeded"}]}},
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                answers = [fake_response(403, body), fake_response(200, {"labels": []})]
+                self.assertEqual(self._adapter(Gmail({("GET", "/gmail/v1/users/me/labels"): answers})).labels(), [])
+
+    def test_error_message_names_reasons(self) -> None:
+        body = {"error": {"message": "Daily Limit Exceeded", "errors": [{"reason": "dailyLimitExceeded"}]}}
+        fake = Gmail({("GET", "/gmail/v1/users/me/labels"): [fake_response(403, body)]})
+        with self.assertRaisesRegex(gmail_sync.GmailApiError, r"403 \(dailyLimitExceeded\): Daily Limit Exceeded"):
+            self._adapter(fake).labels()
+        self.assertEqual(self.sleeps, [])
+
+    def test_paces_requests_to_quota(self) -> None:
+        # Each labels.list costs 1 unit, so with 2 a minute the third waits for the first's minute to pass.
+        fake = Gmail({("GET", "/gmail/v1/users/me/labels"): [fake_response(200, {"labels": []}) for _ in range(3)]})
+        adapter = self._adapter(fake, units_per_minute=2)
+        adapter.labels()
+        self.clock += 10
+        adapter.labels()
+        adapter.labels()
+        self.assertEqual(self.sleeps, [50])
+        self.assertEqual(adapter.usage(), Usage(quota_units=3, wait_seconds=50))
+
+    def test_request_over_budget_waits_for_empty_window(self) -> None:
+        ids = [f"m{i}" for i in range(3)]
+        fake = self._batch(
+            batch_response({i: (200, {"id": i}) for i in ids[:1]}), batch_response({i: (200, {"id": i}) for i in ids})
+        )()
+        adapter = self._adapter(fake, units_per_minute=30)
+        adapter.states(ids[:1])
+        adapter.states(ids)
+        # 20 units, then 60, more than the budget, once the 20 is a minute old.
+        self.assertEqual(self.sleeps, [60])
+        self.assertEqual(adapter.usage().quota_units, 80)
 
     def test_other_error_fails_at_once(self) -> None:
         fake = Gmail({("GET", "/gmail/v1/users/me/labels"): [fake_response(403, rate_limited()[1] | {"error": {}})]})
@@ -255,10 +308,80 @@ class GmailAdapterTests(SimpleTestCase):
             self._adapter(self._batch(answer)()).states(["m1"])
 
     def test_batch_gives_up_on_rate_limit(self) -> None:
-        fake = self._batch(*[batch_response({"m1": rate_limited()}) for _ in range(6)])()
-        with self.assertRaisesRegex(gmail_sync.GmailApiError, "message m1: 403: Slow down"):
+        fake = self._batch(*[batch_response({"m1": rate_limited()}) for _ in range(len(ALL_RETRY_WAITS) + 1)])()
+        with self.assertRaisesRegex(gmail_sync.GmailApiError, r"message m1: 403 \(rateLimitExceeded\): Slow down"):
             self._adapter(fake).states(["m1"])
-        self.assertEqual(self.sleeps, [1, 2, 4, 8, 16])
+        self.assertEqual(self.sleeps, ALL_RETRY_WAITS)
+
+    def test_batch_costs(self) -> None:
+        with_attachment = metadata("m2", mime_type="multipart/mixed")
+        fake = self._batch(
+            batch_response({"m1": (200, metadata("m1")), "m2": (200, with_attachment)}),
+            batch_response({"m2": (200, {"id": "m2", "payload": {}})}),
+            batch_response({"m1": (200, {"id": "m1"})}),
+        )()
+        adapter = self._adapter(fake)
+        adapter.messages(["m1", "m2"])
+        adapter.states(["m1"])
+        # Two metadata GETs at 20, one full at 60, and one minimal at 20.
+        self.assertEqual(adapter.usage(), Usage(quota_units=120, wait_seconds=0))
+
+    def test_cursor(self) -> None:
+        fake = Gmail({("GET", "/gmail/v1/users/me/profile"): [fake_response(200, {"historyId": 12345})]})
+        self.assertEqual(self._adapter(fake).cursor(), "12345")
+
+    def test_changes(self) -> None:
+        def entries(*ids: str) -> list[dict[str, Any]]:
+            return [{"message": {"id": i, "labelIds": ["INBOX"]}} for i in ids]
+
+        pages = [
+            fake_response(
+                200,
+                {
+                    "history": [
+                        {"id": "11", "messagesAdded": entries("new", "added-then-deleted")},
+                        {"id": "12", "labelsAdded": entries("read", "new")},
+                    ],
+                    "nextPageToken": "p2",
+                    "historyId": "15",
+                },
+            ),
+            fake_response(
+                200,
+                {
+                    "history": [
+                        {"id": "13", "labelsRemoved": entries("read", "archived")},
+                        {"id": "14", "messagesDeleted": entries("added-then-deleted", "old")},
+                    ],
+                    "historyId": "15",
+                },
+            ),
+        ]
+        fake = Gmail({("GET", "/gmail/v1/users/me/history"): pages})
+        self.assertEqual(
+            self._adapter(fake).changes("10"),
+            Changes(added=["new"], changed=["read", "archived"], deleted=["added-then-deleted", "old"], cursor="15"),
+        )
+        first, second = (kwargs["params"] for _, _, kwargs in fake.calls)
+        self.assertIn(("startHistoryId", "10"), first)
+        self.assertEqual(
+            {v for k, v in first if k == "historyTypes"},
+            {"messageAdded", "messageDeleted", "labelAdded", "labelRemoved"},
+        )
+        self.assertEqual([v for k, v in second if k == "pageToken"], ["p2"])
+
+    def test_no_changes(self) -> None:
+        fake = Gmail({("GET", "/gmail/v1/users/me/history"): [fake_response(200, {"historyId": "10"})]})
+        self.assertEqual(self._adapter(fake).changes("10"), Changes([], [], [], "10"))
+
+    def test_expired_cursor(self) -> None:
+        fake = Gmail({("GET", "/gmail/v1/users/me/history"): [fake_response(404, {"error": {"message": "Not found"}})]})
+        self.assertIsNone(self._adapter(fake).changes("1"))
+
+    def test_changes_error(self) -> None:
+        fake = Gmail({("GET", "/gmail/v1/users/me/history"): [fake_response(400, {"error": {"message": "Bad"}})]})
+        with self.assertRaisesRegex(gmail_sync.GmailApiError, "history: 400: Bad"):
+            self._adapter(fake).changes("1")
 
     def test_needs_reconnect_propagates(self) -> None:
         self.access_token.side_effect = gmail.NeedsReconnectError("Needs reconnecting")

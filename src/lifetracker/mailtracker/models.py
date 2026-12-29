@@ -6,9 +6,11 @@ provider's connection details live in a model of its own, one-to-one with
 ``MailAccount``, such as ``GmailConnection``.
 """
 
+import datetime
 from typing import override
 
 from django.db import models
+from django.utils import timezone
 
 from lifetracker.core import encryption
 
@@ -25,6 +27,12 @@ class MailAccount(models.Model):
     )
     last_synced_at = models.DateTimeField(null=True, blank=True)
     last_sync_error = models.TextField(blank=True, help_text="Why the last sync failed, or blank if it didn't.")
+    sync_cursor = models.CharField(
+        max_length=255,
+        blank=True,
+        editable=False,
+        help_text="Where the next incremental sync starts (Gmail's history id), or blank if it must be full.",
+    )
 
     class Meta:
         ordering = ["email"]
@@ -113,6 +121,85 @@ class MailAttachment(models.Model):
     @override
     def __str__(self) -> str:
         return self.filename or "(no filename)"
+
+
+class MailSyncRun(models.Model):
+    """One sync of an account: what it did, how long it took, and how it ended.
+
+    A run is done in a background thread, which sets ``heartbeat_at`` while it
+    runs. A running run whose heartbeat has stopped was killed, such as by the
+    app restarting, and ``is_stale()`` says so.
+    """
+
+    class Kind(models.TextChoices):
+        FULL = "full", "Full"
+        INCREMENTAL = "incremental", "Incremental"
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Running"
+        SUCCEEDED = "succeeded", "Succeeded"
+        FAILED = "failed", "Failed"
+
+    # A heartbeat is due every few seconds, so this allows for a busy
+    # database, but is short enough that a killed run soon shows as one.
+    STALE_AFTER = datetime.timedelta(minutes=2)
+
+    account = models.ForeignKey(MailAccount, on_delete=models.CASCADE, related_name="sync_runs")
+    kind = models.CharField(
+        max_length=20,
+        choices=Kind.choices,
+        default=Kind.FULL,
+        help_text="A full sync checks every message in the window; an incremental one only what changed.",
+    )
+    lookback_days = models.PositiveSmallIntegerField(null=True, blank=True, help_text="A full sync's window.")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.RUNNING)
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(default=timezone.now, help_text="When the run last showed it was alive.")
+    to_fetch = models.PositiveIntegerField(default=0, help_text="Messages the run is to fetch.")
+    fetched = models.PositiveIntegerField(default=0, help_text="Messages fetched so far.")
+    new = models.PositiveIntegerField(default=0, help_text="Messages stored for the first time.")
+    updated = models.PositiveIntegerField(default=0, help_text="Stored messages whose status and labels were updated.")
+    gone = models.PositiveIntegerField(default=0, help_text="Stored messages marked gone.")
+    quota_units = models.PositiveIntegerField(
+        null=True, blank=True, help_text="The provider's API quota used, if it counts one (Gmail's quota units)."
+    )
+    wait_seconds = models.FloatField(
+        default=0,
+        help_text="Time spent waiting on the provider: keeping under its quota, and backing off after errors.",
+    )
+    error = models.TextField(blank=True, help_text="Why the run failed, or blank if it didn't.")
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+        verbose_name = "Mail Sync Run"
+        verbose_name_plural = "Mail Sync Runs"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=models.Q(status="running"),
+                name="mailsyncrun_one_running_per_account",
+            ),
+        ]
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} sync of {self.account} at {self.started_at:%Y-%m-%d %H:%M}"
+
+    def is_stale(self, now: datetime.datetime | None = None) -> bool:
+        """Whether the run is still marked running, but its heartbeat stopped."""
+        now = timezone.now() if now is None else now
+        return self.status == self.Status.RUNNING and now - self.heartbeat_at > self.STALE_AFTER
+
+    def duration(self) -> datetime.timedelta | None:
+        """How long the run took, or None while it runs."""
+        return None if self.finished_at is None else self.finished_at - self.started_at
+
+    def outcome(self) -> str:
+        """The run's status, as the admin shows it."""
+        if self.is_stale():
+            return "Stopped (no heartbeat)"
+        return self.get_status_display()
 
 
 class GmailConnection(models.Model):

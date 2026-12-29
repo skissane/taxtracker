@@ -419,6 +419,7 @@ See [AGENTS.md](https://github.com/skissane/taxtracker/blob/master/AGENTS.md) fo
 # Accessibility: the app's one user doesn't need it.
 "Web:S6819" = { level = "off" }
 "Web:InputWithoutLabelCheck" = { level = "off" }
+"Web:MetaRefreshCheck" = { level = "off" }
 
 [tool.ruff]
 line-length = 120

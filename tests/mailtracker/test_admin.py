@@ -1,3 +1,4 @@
+import datetime
 import json
 from typing import override
 from unittest import mock
@@ -6,11 +7,19 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from lifetracker.core import encryption
-from lifetracker.mailtracker import gmail, sync
+from lifetracker.mailtracker import gmail, sync_runs
 from lifetracker.mailtracker.admin import GmailConnectionForm
-from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
+from lifetracker.mailtracker.models import (
+    GmailConnection,
+    MailAccount,
+    MailAttachment,
+    MailLabel,
+    MailMessage,
+    MailSyncRun,
+)
 from tests.admin_helpers import staff_client
 from tests.core.query_count import get_query_count
 from tests.mailtracker.factories import make_message
@@ -378,40 +387,129 @@ class SyncViewTests(TestCase):
         response = self.client.get(self.sync_url)
         self.assertContains(response, 'name="lookback_days" value="7"')
         self.assertContains(response, "Never synced")
+        self.assertContains(response, "This sync will be full")
 
-    def test_sync(self) -> None:
+    def test_form_shows_running_sync(self) -> None:
+        self._connect()
+        self.account.sync_cursor = "h1"
+        self.account.save()
+        run = MailSyncRun.objects.create(account=self.account)
+        response = self.client.get(self.sync_url)
+        self.assertContains(response, reverse("admin:mailtracker_mailsyncrun_change", args=[run.pk]))
+        self.assertNotContains(response, "This sync will be full")
+
+    def test_sync_starts_in_background(self) -> None:
         connection = self._connect()
-        result = sync.SyncResult(new=3, updated=2, gone=1)
+        run = MailSyncRun.objects.create(account=self.account, status=MailSyncRun.Status.SUCCEEDED)
         with (
-            mock.patch.object(sync, "sync", return_value=result) as run,
+            mock.patch.object(sync_runs, "start", return_value=(run, True)) as start,
             mock.patch("lifetracker.mailtracker.admin.GmailAdapter") as adapter,
         ):
-            response = self.client.post(self.sync_url, {"lookback_days": "30"}, follow=True)
-            account, connect, lookback_days = run.call_args.args
+            response = self.client.post(self.sync_url, {"lookback_days": "30", "full": "on"})
+            (account, connect), options = start.call_args
             connect()
-        self.assertRedirects(response, self.change_url)
-        self.assertContains(response, "Synced me@example.com: 3 new, 2 updated, 1 gone.")
-        self.assertEqual((account, lookback_days), (self.account, 30))
+        self.assertRedirects(response, reverse("admin:mailtracker_mailsyncrun_change", args=[run.pk]))
+        self.assertEqual((account, options), (self.account, {"full": True, "lookback_days": 30}))
         adapter.assert_called_once_with(connection)
 
-    def test_sync_failure(self) -> None:
+    def test_sync_already_running(self) -> None:
         self._connect()
-        with mock.patch.object(sync, "sync", side_effect=sync.SyncError("Gmail is down")):
+        run = MailSyncRun.objects.create(account=self.account)
+        with mock.patch.object(sync_runs, "start", return_value=(run, False)):
             response = self.client.post(self.sync_url, {"lookback_days": "7"}, follow=True)
-        self.assertContains(response, "Syncing me@example.com failed: Gmail is down")
+        self.assertContains(response, "A sync of me@example.com is already running.")
 
     def test_invalid_lookback(self) -> None:
         self._connect()
-        with mock.patch.object(sync, "sync") as run:
+        with mock.patch.object(sync_runs, "start") as start:
             response = self.client.post(self.sync_url, {"lookback_days": "0"})
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(run.called)
+        self.assertFalse(start.called)
 
     def test_staff_without_change_permission_cannot_sync(self) -> None:
         self._connect()
         client = staff_client("viewer", "view_mailaccount")
         self.assertNotContains(client.get(self.change_url), self.sync_url)
         self.assertEqual(client.post(self.sync_url, {"lookback_days": "7"}).status_code, 403)
+
+
+class MailSyncRunAdminTests(TestCase):
+    @override
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.account = MailAccount.objects.create(email="me@example.com")
+        started = timezone.now() - datetime.timedelta(minutes=5)
+        self.done = MailSyncRun.objects.create(
+            account=self.account,
+            status=MailSyncRun.Status.SUCCEEDED,
+            started_at=started,
+            finished_at=started + datetime.timedelta(seconds=125),
+            to_fetch=10,
+            fetched=10,
+            new=3,
+            updated=7,
+            gone=1,
+            quota_units=200,
+        )
+
+    def _page(self, run: MailSyncRun) -> str:
+        return reverse("admin:mailtracker_mailsyncrun_change", args=[run.pk])
+
+    def _account_page(self) -> str:
+        return reverse("admin:mailtracker_mailaccount_change", args=[self.account.pk])
+
+    def test_account_page_lists_recent_runs(self) -> None:
+        for _ in range(5):
+            MailSyncRun.objects.create(account=self.account, status=MailSyncRun.Status.FAILED)
+        response = self.client.get(self._account_page())
+        # The five newest only.
+        self.assertNotContains(response, self._page(self.done))
+        self.assertContains(response, "<td>Failed</td>", count=5)
+        self.assertContains(response, f"?account__id__exact={self.account.pk}")
+
+    def test_account_page_shows_result_and_duration(self) -> None:
+        response = self.client.get(self._account_page())
+        self.assertContains(response, self._page(self.done))
+        self.assertContains(response, "3 new, 7 updated, 1 gone")
+        self.assertContains(response, "2 min 5 s")
+
+    def test_add_page_has_no_syncs(self) -> None:
+        response = self.client.get(reverse("admin:mailtracker_mailaccount_add"))
+        self.assertContains(response, "Recent syncs")
+        self.assertNotContains(response, "Never synced.")
+
+    def test_account_never_synced(self) -> None:
+        self.done.delete()
+        self.assertContains(self.client.get(self._account_page()), "Never synced.")
+
+    def test_finished_run_page(self) -> None:
+        response = self.client.get(self._page(self.done))
+        self.assertContains(response, "Succeeded")
+        self.assertContains(response, "10 of 10 messages fetched")
+        self.assertNotContains(response, 'http-equiv="refresh"')
+        self.assertNotContains(response, 'name="_save"')
+
+    def test_running_run_page_refreshes(self) -> None:
+        running = MailSyncRun.objects.create(account=self.account, to_fetch=10, fetched=4)
+        response = self.client.get(self._page(running))
+        self.assertContains(response, '<meta http-equiv="refresh" content="3">', html=True)
+        self.assertContains(response, "4 of 10 messages fetched")
+        changelist = self.client.get(reverse("admin:mailtracker_mailsyncrun_changelist"))
+        self.assertContains(changelist, "4 of 10 fetched")
+        self.assertContains(changelist, "Running")
+
+    def test_stale_run_page_stops_refreshing(self) -> None:
+        heartbeat = timezone.now() - MailSyncRun.STALE_AFTER * 2
+        stale = MailSyncRun.objects.create(account=self.account, heartbeat_at=heartbeat)
+        response = self.client.get(self._page(stale))
+        self.assertContains(response, "Stopped (no heartbeat)")
+        self.assertNotContains(response, 'http-equiv="refresh"')
+
+    def test_read_only(self) -> None:
+        changelist = self.client.get(reverse("admin:mailtracker_mailsyncrun_changelist"))
+        self.assertContains(changelist, "2 min 5 s")
+        self.assertNotContains(changelist, "Add Mail Sync Run")
+        self.assertEqual(self.client.post(self._page(self.done), {"new": "9"}).status_code, 403)
 
 
 class MailLabelAdminTests(TestCase):
