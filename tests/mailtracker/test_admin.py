@@ -405,4 +405,5 @@ class SyncViewTests(TestCase):
     def test_staff_without_change_permission_cannot_sync(self) -> None:
         self._connect()
         client = staff_client("viewer", "view_mailaccount")
+        self.assertNotContains(client.get(self.change_url), self.sync_url)
         self.assertEqual(client.post(self.sync_url, {"lookback_days": "7"}).status_code, 403)

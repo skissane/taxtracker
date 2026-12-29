@@ -149,7 +149,7 @@ class GmailConnectionInline(admin.StackedInline[GmailConnection, MailAccount]):
 
 class SyncForm(forms.Form):
     lookback_days = forms.IntegerField(
-        min_value=1, max_value=3650, help_text="For this sync only; the account's own setting is unchanged."
+        min_value=1, max_value=32767, help_text="For this sync only; the account's own setting is unchanged."
     )
 
 

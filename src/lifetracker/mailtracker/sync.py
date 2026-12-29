@@ -15,7 +15,7 @@ one transaction, so a failed sync changes nothing but the account's
 import dataclasses
 import datetime
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import Protocol, override
 
 from django.db import transaction
@@ -24,6 +24,8 @@ from django.utils import timezone
 from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel, MailMessage
 
 logger = logging.getLogger(__name__)
+# SQLite allows 32,766 parameters a statement, but older builds only 999.
+_IN_CHUNK_SIZE = 500
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,10 +197,21 @@ class _Fetched:
     stored: dict[str, MailMessage]
 
 
+def _chunks[T](items: Sequence[T]) -> Iterator[Sequence[T]]:
+    """``items`` in slices small enough for an ``__in`` lookup, inside
+    SQLite's limit on a statement's parameters."""
+    for start in range(0, len(items), _IN_CHUNK_SIZE):
+        yield items[start : start + _IN_CHUNK_SIZE]
+
+
 def _fetch(account: MailAccount, adapter: MailAdapter, cutoff: datetime.datetime) -> _Fetched:
     labels = adapter.labels()
     ids = list(dict.fromkeys(adapter.message_ids(cutoff)))
-    stored = {m.provider_message_id: m for m in account.messages.filter(provider_message_id__in=ids)}
+    stored = {
+        m.provider_message_id: m
+        for chunk in _chunks(ids)
+        for m in account.messages.filter(provider_message_id__in=chunk)
+    }
     new = adapter.messages([i for i in ids if i not in stored])
     states = adapter.states([i for i in ids if i in stored])
     return _Fetched(labels, new, states, stored)
@@ -211,11 +224,9 @@ def _store(account: MailAccount, fetched: _Fetched, cutoff: datetime.datetime, n
     for state in fetched.states:
         _update_message(fetched.stored[state.provider_message_id], state, labels, now)
     seen = {info.provider_message_id for info in fetched.new} | {s.provider_message_id for s in fetched.states}
-    gone = (
-        account.messages.filter(received_at__gte=cutoff, gone=False)
-        .exclude(provider_message_id__in=seen)
-        .update(gone=True)
-    )
+    in_window = account.messages.filter(received_at__gte=cutoff, gone=False).values_list("pk", "provider_message_id")
+    unseen = [pk for pk, provider_message_id in in_window if provider_message_id not in seen]
+    gone = sum(MailMessage.objects.filter(pk__in=chunk).update(gone=True) for chunk in _chunks(unseen))
     account.last_synced_at = now
     account.last_sync_error = ""
     account.save(update_fields=["last_synced_at", "last_sync_error"])

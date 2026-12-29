@@ -4,6 +4,7 @@ import dataclasses
 import datetime
 from collections.abc import Sequence
 from typing import Any, override
+from unittest import mock
 
 from django.test import TestCase
 
@@ -117,6 +118,17 @@ class SyncTests(TestCase):
         self.assertTrue(deleted.gone)
         old.refresh_from_db()
         self.assertFalse(old.gone)
+
+    def test_chunks_lookups(self) -> None:
+        recent = NOW - datetime.timedelta(days=2)
+        for name in ("a", "b", "c", "d"):
+            make_message(self.account, name, received_at=recent)
+        adapter = FakeAdapter({name: info(name) for name in ("a", "b", "new")})
+        with mock.patch.object(sync, "_IN_CHUNK_SIZE", 1):
+            self.assertEqual(str(self._sync(adapter)), "1 new, 2 updated, 2 gone")
+        self.assertEqual(
+            set(MailMessage.objects.filter(gone=True).values_list("provider_message_id", flat=True)), {"c", "d"}
+        )
 
     def test_lookback_override(self) -> None:
         adapter = FakeAdapter({"m1": info("m1", received_at=NOW - datetime.timedelta(days=20))})

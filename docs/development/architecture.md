@@ -152,9 +152,12 @@ An `invalid_grant` there sets `needs_reconnect`, which the account's list and pa
 
 The account page's **Sync now** button (`sync_view`) asks how many days back to look, defaulting to the account's `lookback_days`, and syncs in the request.
 `mailtracker/sync.py` is the provider-neutral engine, and `mailtracker/gmail_sync.py`'s `GmailAdapter` reads Gmail for it.
-The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses, so another provider needs only a new adapter.
+The adapter is a `MailAdapter` protocol that only reads, returning the engine's dataclasses.
+So another provider needs its own adapter and connection model, and `sync_view` to pick them for its accounts, but no change to the engine.
 The engine reads everything from the adapter first, then writes in one transaction.
-So a failed sync changes only the account's `last_sync_error`, and the database isn't locked while the provider is slow.
+So a failed sync leaves the synced data and `last_synced_at` as they were, and records why in `last_sync_error`.
+The one other write is `gmail.access_token()` setting `needs_reconnect` when Google refuses the refresh token.
+Reading first also keeps the database unlocked while the provider is slow.
 It refreshes the labels, deleting those the provider no longer has, and stores new messages with their attachments.
 It updates the read status and labels of messages it already has, and marks those in the window that the provider no longer lists as `gone`.
 `sync.set_labels()` refuses a label of another account, as the many-to-many can't.
@@ -162,7 +165,7 @@ It updates the read status and labels of messages it already has, and marks thos
 The Gmail adapter lists ids with `q=after:<cutoff> -in:drafts`, which leaves out spam and trash too, and skips any message labelled `DRAFT`, `SPAM` or `TRASH`.
 It fetches new messages with `format=metadata`, and again with `format=full` when their type is `multipart/mixed`, for the attachments' names, types and sizes.
 It fetches messages already stored with `format=minimal`.
-It fetches them in batch requests of 50, retrying those Gmail rate-limits (429, 5xx, or 403 `rateLimitExceeded`) with exponential backoff.
+It fetches them in batch requests of 50, retrying with exponential backoff those that get a 429, 500, 502, 503 or 504, or a 403 with `rateLimitExceeded` or `userRateLimitExceeded`.
 
 ## File storage
 
