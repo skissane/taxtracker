@@ -80,6 +80,16 @@ def console_url(client_id: str, project_id: str) -> str:
     return url
 
 
+def message_url(email: str, message_id: str) -> str:
+    """The message's page in Gmail's web UI, in the mailbox of ``email``.
+
+    Gmail's web UI still accepts the API's hex message id, its old URL id,
+    though that isn't documented.
+    """
+    mailbox = urllib.parse.quote(email, safe="@")
+    return f"https://mail.google.com/mail/u/{mailbox}/#all/{urllib.parse.quote(message_id, safe='')}"
+
+
 def parse_client_secret_file(content: bytes) -> ClientSecretFile:
     """A Web application client's fields from its downloaded JSON.
 

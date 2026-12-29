@@ -48,6 +48,11 @@ class MailMessageAdminTests(TestCase):
         self.assertEqual(self._subjects({"q": "shop"}), {"Invoice"})
         self.assertEqual(self._subjects({"label": "abc"}), {"Invoice", "Hi"})
 
+    def test_open_in_gmail(self) -> None:
+        url = reverse("admin:mailtracker_mailmessage_change", args=[self.with_attachment.pk])
+        link = '<a href="https://mail.google.com/mail/u/me@example.com/#all/m1" target="_blank" rel="noopener">'
+        self.assertContains(self.client.get(url), link + "Open in Gmail</a>", html=True)
+
     def test_read_only(self) -> None:
         self.assertNotContains(self.client.get(self.changelist), "Add Mail Message")
         self.assertEqual(self.client.get(reverse("admin:mailtracker_mailmessage_add")).status_code, 403)

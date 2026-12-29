@@ -372,6 +372,7 @@ class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
     inlines = [MailAttachmentInline]
     fields = (
         "account",
+        "open_in_gmail",
         "subject",
         "sender",
         "to",
@@ -389,7 +390,13 @@ class MailMessageAdmin(_ReadOnlyMixin, admin.ModelAdmin[MailMessage]):
         "last_synced",
         "gone",
     )
-    readonly_fields = ("sender", "label_names")
+    readonly_fields = ("open_in_gmail", "sender", "label_names")
+
+    @admin.display(description="Gmail")
+    def open_in_gmail(self, obj: MailMessage) -> str:
+        # Gmail is the only provider so far.
+        url = gmail.message_url(obj.account.email, obj.provider_message_id)
+        return format_html('<a href="{}" target="_blank" rel="noopener">Open in Gmail</a>', url)
 
     @admin.display(description="From", ordering="from_address")
     def sender(self, obj: MailMessage) -> str:

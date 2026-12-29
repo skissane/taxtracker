@@ -124,6 +124,7 @@ Its `prefetch_ancestors()` loads many nodes' ancestors in one query per tree lev
   `to`, `cc` and `bcc` are JSON lists of `{name, address}`.
   `received_at` is the provider's own arrival time, and `gone` marks a message no longer seen inside the sync window.
   Its admin is read-only, as only syncing writes messages.
+  Its page links to the message in Gmail's web UI, by the API's message id, which Gmail still accepts in `#all/` URLs though that isn't documented.
 - **`MailAttachment`** (mailtracker) is an attachment's filename, MIME type and size, but not its content.
 - **`GmailConnection`** (mailtracker) is one-to-one with a Gmail `MailAccount`.
   It holds the account's OAuth client, and the refresh token the owner granted.
