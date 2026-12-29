@@ -291,6 +291,31 @@ class GmailAdapterTests(SimpleTestCase):
         self.assertIn(MessageState("m0", False, frozenset({"UNREAD", "Label_1"})), states)
         self.assertIn(MessageState("m1", True, frozenset({"INBOX"})), states)
 
+    def test_list_headers(self) -> None:
+        with_list = metadata("m1")
+        with_list["payload"]["headers"] += [
+            {"name": "List-Id", "value": "=?utf-8?q?Caf=C3=A9_news?= <news.example.com>"},
+            {"name": "List-Unsubscribe", "value": "<mailto:leave@example.com>"},
+        ]
+        state = {"id": "m1", "labelIds": ["INBOX"], "payload": {"headers": with_list["payload"]["headers"][-2:]}}
+        fake = self._batch(batch_response({"m1": (200, with_list)}), batch_response({"m1": (200, state)}))()
+        adapter = self._adapter(fake)
+        [message] = adapter.messages(["m1"])
+        [stored] = adapter.states(["m1"])
+        for got in (message, stored):
+            self.assertEqual(got.list_id_header, "Café news <news.example.com>")
+            self.assertEqual(got.list_unsubscribe, "<mailto:leave@example.com>")
+        get_message, get_state = (batch["m1"] for batch in fake.batches())
+        self.assertIn("metadataHeaders=List-Id&metadataHeaders=List-Unsubscribe", get_message)
+        self.assertEqual(
+            get_state,
+            "GET /gmail/v1/users/me/messages/m1"
+            "?format=metadata&metadataHeaders=List-Id&metadataHeaders=List-Unsubscribe HTTP/1.1",
+        )
+        without = self._batch(batch_response({"m1": (200, metadata("m1"))}))()
+        [plain] = self._adapter(without).states(["m1"])
+        self.assertEqual((plain.list_id_header, plain.list_unsubscribe), ("", ""))
+
     def test_batch_part_errors(self) -> None:
         cases = {
             "refused": (batch_response({"m1": (400, {"error": {"message": "Bad"}})}), "message m1: 400: Bad"),
@@ -323,7 +348,7 @@ class GmailAdapterTests(SimpleTestCase):
         adapter = self._adapter(fake)
         adapter.messages(["m1", "m2"])
         adapter.states(["m1"])
-        # Two metadata GETs at 20, one full at 60, and one minimal at 20.
+        # Two metadata GETs at 20, one full at 60, and one for a state at 20.
         self.assertEqual(adapter.usage(), Usage(quota_units=120, wait_seconds=0))
 
     def test_cursor(self) -> None:

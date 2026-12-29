@@ -7,7 +7,14 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
-from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailSyncRun
+from lifetracker.mailtracker.models import (
+    GmailConnection,
+    MailAccount,
+    MailAttachment,
+    MailingList,
+    MailLabel,
+    MailSyncRun,
+)
 from tests.mailtracker.factories import WHEN, make_message
 
 
@@ -86,6 +93,23 @@ class MailTrackerAPITests(TestCase):
         self.assertEqual(message["to"], [{"name": "Me", "address": "me@example.com"}])
         self.assertEqual(message["date_header"], "2026-12-01T09:30:00Z")
         self.assertEqual(self.client.get(reverse("api:get_mail_message", args=[999])).status_code, 404)
+
+    def test_mailing_lists(self) -> None:
+        news = MailingList.objects.create(list_id="news.example.com", name="News", name_received_at=WHEN)
+        MailingList.objects.create(list_id="alerts.example.com", name="Alerts")
+        self.new.list_id_header = "News <news.example.com>"
+        self.new.mailing_list = news
+        self.new.list_unsubscribe = "<mailto:leave@example.com>"
+        self.new.save()
+        body = self._get("list_mailing_lists")
+        self.assertEqual([item["name"] for item in body["items"]], ["Alerts", "News"])
+        self.assertEqual(body["items"][1], {"id": news.pk, "list_id": "news.example.com", "name": "News"})
+        message = self._get("get_mail_message", self.new.pk)
+        self.assertEqual(
+            (message["mailing_list_id"], message["list_id_header"], message["list_unsubscribe"]),
+            (news.pk, "News <news.example.com>", "<mailto:leave@example.com>"),
+        )
+        self.assertIsNone(self._get("get_mail_message", self.old.pk)["mailing_list_id"])
 
     def test_attachments(self) -> None:
         self.assertEqual(

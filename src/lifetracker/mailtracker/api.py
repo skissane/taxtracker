@@ -11,6 +11,7 @@ from lifetracker.mailtracker.models import (
     GmailConnection,
     MailAccount,
     MailAttachment,
+    MailingList,
     MailLabel,
     MailMessage,
     MailSyncRun,
@@ -41,13 +42,22 @@ class MailLabelOut(Schema):
     type: str
 
 
+class MailingListOut(Schema):
+    """A mailing list, by its normalized ``List-Id`` identifier."""
+
+    id: int
+    list_id: str
+    name: str
+
+
 class MailAddress(Schema):
     name: str = ""
     address: str = ""
 
 
 class MailMessageOut(Schema):
-    """One message's metadata. ``labels`` are ``MailLabelOut`` ids."""
+    """One message's metadata. ``labels`` are ``MailLabelOut`` ids, and
+    ``mailing_list_id`` a ``MailingListOut`` id."""
 
     id: int
     account_id: int
@@ -65,6 +75,9 @@ class MailMessageOut(Schema):
     is_read: bool
     size_estimate: int | None
     labels: list[int]
+    list_id_header: str
+    mailing_list_id: int | None
+    list_unsubscribe: str
     first_seen: datetime.datetime
     last_synced: datetime.datetime
     gone: bool
@@ -145,6 +158,9 @@ def _message_out(message: MailMessage) -> MailMessageOut:
         size_estimate=message.size_estimate,
         # From the prefetch, so ordered in Python.
         labels=sorted(label.pk for label in message.labels.all()),
+        list_id_header=message.list_id_header,
+        mailing_list_id=message.mailing_list_id,
+        list_unsubscribe=message.list_unsubscribe,
         first_seen=message.first_seen,
         last_synced=message.last_synced,
         gone=message.gone,
@@ -180,6 +196,17 @@ def list_mail_labels(
         for label in queryset[page.offset : page.offset + page.limit]
     ]
     return Page[MailLabelOut](count=queryset.count(), items=items)
+
+
+@router.get("/mailing-lists", response=Page[MailingListOut])
+def list_mailing_lists(request: HttpRequest, page: Query[PageParams]) -> Page[MailingListOut]:
+    """Every mailing list, by name then list id."""
+    queryset = MailingList.objects.order_by("name", "list_id", "pk")
+    items = [
+        MailingListOut(id=mailing_list.pk, list_id=mailing_list.list_id, name=mailing_list.name)
+        for mailing_list in queryset[page.offset : page.offset + page.limit]
+    ]
+    return Page[MailingListOut](count=queryset.count(), items=items)
 
 
 @router.get("/messages", response=Page[MailMessageOut])

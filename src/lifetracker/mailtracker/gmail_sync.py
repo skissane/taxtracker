@@ -7,8 +7,10 @@ mailbox's history id at the last sync. New messages are fetched with
 ``format=metadata``, and again with ``format=full`` only when their top-level
 type is ``multipart/mixed``, the usual sign of attachments, for the
 attachments' names, types and sizes. Their data is never fetched. Messages
-already stored are fetched with ``format=minimal``, for their labels and read
-status. Messages are fetched in batch requests.
+already stored are fetched with ``format=metadata`` too, but only for the
+mailing list headers, with their labels and read status. That costs the same
+as ``format=minimal``, and fills in those headers on messages stored before the
+sync fetched them (issue #459). Messages are fetched in batch requests.
 
 Gmail allows each user 6,000 quota units a minute, and a message costs 20 units
 (60 with ``format=full``), so a sync of a few hundred messages needs minutes.
@@ -55,7 +57,8 @@ _LABELS_PATH = "/gmail/v1/users/me/labels"
 BATCH_SIZE = 50
 # Gmail's most ids a page of messages.list.
 _PAGE_SIZE = 500
-_METADATA_HEADERS = ("From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID")
+_LIST_HEADERS = ("List-Id", "List-Unsubscribe")
+_METADATA_HEADERS = ("From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", *_LIST_HEADERS)
 # A message with any of these isn't mail to track. The list query already
 # leaves them out, but its index can lag behind a message's labels.
 _EXCLUDED_LABELS = frozenset({"DRAFT", "SPAM", "TRASH"})
@@ -202,23 +205,36 @@ def _attachments(payload: dict[str, Any]) -> Iterator[AttachmentInfo]:
         yield from _attachments(part)
 
 
-def _state(data: dict[str, Any]) -> MessageState:
+def _headers(data: dict[str, Any]) -> dict[str, str]:
+    """A ``format=metadata`` message's headers, by casefolded name, the first of each."""
+    headers: dict[str, str] = {}
+    for header in data.get("payload", {}).get("headers", []):
+        headers.setdefault(str(header.get("name", "")).casefold(), str(header.get("value", "")))
+    return headers
+
+
+def _state(data: dict[str, Any], headers: dict[str, str]) -> MessageState:
     label_ids = frozenset(data.get("labelIds", []))
-    return MessageState(str(data["id"]), "UNREAD" not in label_ids, label_ids)
+    return MessageState(
+        str(data["id"]),
+        "UNREAD" not in label_ids,
+        label_ids,
+        list_id_header=_decode_header(headers.get("list-id", "")),
+        list_unsubscribe=headers.get("list-unsubscribe", ""),
+    )
 
 
 def _message_info(data: dict[str, Any], attachments: Sequence[AttachmentInfo]) -> MessageInfo:
     """A ``format=metadata`` message as a ``MessageInfo``."""
-    payload = data.get("payload", {})
-    headers: dict[str, str] = {}
-    for header in payload.get("headers", []):
-        headers.setdefault(str(header.get("name", "")).casefold(), str(header.get("value", "")))
+    headers = _headers(data)
     senders = _addresses(headers.get("from", ""))
-    state = _state(data)
+    state = _state(data, headers)
     return MessageInfo(
         provider_message_id=state.provider_message_id,
         is_read=state.is_read,
         label_ids=state.label_ids,
+        list_id_header=state.list_id_header,
+        list_unsubscribe=state.list_unsubscribe,
         thread_id=str(data.get("threadId", "")),
         message_id_header=headers.get("message-id", ""),
         sender=senders[0] if senders else Mailbox(_decode_header(headers.get("from", "")), ""),
@@ -411,5 +427,6 @@ class GmailAdapter:
         return [_message_info(data, attachments.get(data["id"], ())) for data in found]
 
     def states(self, ids: Sequence[str]) -> list[MessageState]:
-        minimal = self._batch_get(ids, [("format", "minimal")], _GET_COST)
-        return [_state(data) for data in minimal if self._tracked(data)]
+        query = [("format", "metadata")] + [("metadataHeaders", name) for name in _LIST_HEADERS]
+        found = self._batch_get(ids, query, _GET_COST)
+        return [_state(data, _headers(data)) for data in found if self._tracked(data)]
