@@ -450,6 +450,7 @@ class MailSyncRunAdminTests(TestCase):
             updated=7,
             gone=1,
             quota_units=200,
+            wait_seconds=88.74,
         )
 
     def _page(self, run: MailSyncRun) -> str:
@@ -486,6 +487,8 @@ class MailSyncRunAdminTests(TestCase):
         response = self.client.get(self._page(self.done))
         self.assertContains(response, "Succeeded")
         self.assertContains(response, "10 of 10 messages fetched")
+        self.assertContains(response, "<label>Waited:</label>", html=True)
+        self.assertContains(response, '<div class="readonly">1 min 29 s</div>', html=True)
         self.assertNotContains(response, 'http-equiv="refresh"')
         self.assertNotContains(response, 'name="_save"')
 
