@@ -4,6 +4,7 @@ import stat
 import tempfile
 from pathlib import Path
 from typing import override
+from unittest import mock
 
 from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
@@ -34,6 +35,15 @@ class EncryptionTests(SimpleTestCase):
         self.assertEqual(encryption.decrypt(ciphertext), "secret")
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
         Fernet(self.path.read_bytes().strip())
+
+    def test_keeps_key_another_process_created_first(self) -> None:
+        key = Fernet.generate_key()
+        with (
+            mock.patch.object(encryption, "create_private_file", return_value=(key, False)),
+            self.assertNoLogs("lifetracker.core.encryption"),
+        ):
+            ciphertext = encryption.encrypt("secret")
+        self.assertEqual(Fernet(key).decrypt(ciphertext), b"secret")
 
     def test_uses_existing_key(self) -> None:
         self.dir.mkdir()

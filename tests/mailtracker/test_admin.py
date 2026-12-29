@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from lifetracker.core import encryption
 from lifetracker.mailtracker import gmail
+from lifetracker.mailtracker.admin import GmailConnectionForm
 from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
 from tests.admin_helpers import staff_client
 from tests.core.query_count import get_query_count
@@ -159,6 +160,15 @@ class GmailConnectionAdminTests(TestCase):
             {"id": connection.pk, "account": self.account.pk, "client_id": "client-1", "project_id": "p"}, initial=1
         )
         self.check_client.assert_not_called()
+
+    def test_form_save_without_commit(self) -> None:
+        form = GmailConnectionForm(
+            {"client_id": "client-1", "client_secret": "secret-1"}, instance=GmailConnection(account=self.account)
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        connection = form.save(commit=False)
+        self.assertEqual(connection.client_secret(), "secret-1")
+        self.assertFalse(GmailConnection.objects.exists())
 
     def test_client_google_rejects_is_not_saved(self) -> None:
         cases = [
