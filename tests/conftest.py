@@ -22,6 +22,12 @@ def _jwt_key_files(settings: Settings, _jwt_key_dir: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _encryption_key_file(settings: Settings, _jwt_key_dir: Path) -> None:
+    """Keep the encryption key out of the config directory, one per test process."""
+    settings.LIFETRACKER_ENCRYPTION_KEY_FILE = _jwt_key_dir / "encryption_key"
+
+
+@pytest.fixture(autouse=True)
 def _backup_state_file(settings: Settings, tmp_path: Path) -> None:
     """Keep the state cloud backups record out of the source tree."""
     settings.LIFETRACKER_BACKUP_STATE_FILE = tmp_path / "backup-state.json"

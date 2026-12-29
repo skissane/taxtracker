@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 
 from lifetracker.api.pagination import Page, PageParams
-from lifetracker.mailtracker.models import MailAccount, MailAttachment, MailLabel, MailMessage
+from lifetracker.mailtracker.models import GmailConnection, MailAccount, MailAttachment, MailLabel, MailMessage
 
 router = Router(tags=["mailtracker"])
 
@@ -71,6 +71,18 @@ class MailAttachmentOut(Schema):
     filename: str
     mime_type: str
     size: int | None
+
+
+class GmailConnectionOut(Schema):
+    """A Gmail account's OAuth client, and whether it's connected. Never its
+    client secret or refresh token."""
+
+    id: int
+    account_id: int
+    client_id: str
+    project_id: str
+    connected_at: datetime.datetime | None
+    needs_reconnect: bool
 
 
 def _account_out(account: MailAccount) -> MailAccountOut:
@@ -178,3 +190,28 @@ def list_mail_attachments(
         for attachment in queryset[page.offset : page.offset + page.limit]
     ]
     return Page[MailAttachmentOut](count=queryset.count(), items=items)
+
+
+def _gmail_connection_out(connection: GmailConnection) -> GmailConnectionOut:
+    return GmailConnectionOut(
+        id=connection.pk,
+        account_id=connection.account_id,
+        client_id=connection.client_id,
+        project_id=connection.project_id,
+        connected_at=connection.connected_at,
+        needs_reconnect=connection.needs_reconnect,
+    )
+
+
+@router.get("/gmail-connections", response=Page[GmailConnectionOut])
+def list_gmail_connections(request: HttpRequest, page: Query[PageParams]) -> Page[GmailConnectionOut]:
+    """Every Gmail connection, by account."""
+    queryset = GmailConnection.objects.order_by("account_id", "pk")
+    items = [_gmail_connection_out(connection) for connection in queryset[page.offset : page.offset + page.limit]]
+    return Page[GmailConnectionOut](count=queryset.count(), items=items)
+
+
+@router.get("/gmail-connections/{connection_id}", response=GmailConnectionOut)
+def get_gmail_connection(request: HttpRequest, connection_id: int) -> GmailConnectionOut:
+    """One Gmail connection, by id."""
+    return _gmail_connection_out(get_object_or_404(GmailConnection, pk=connection_id))

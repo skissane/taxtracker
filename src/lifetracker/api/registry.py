@@ -17,7 +17,13 @@ from collections.abc import Mapping
 
 from ninja import Schema
 
-from lifetracker.mailtracker.api import MailAccountOut, MailAttachmentOut, MailLabelOut, MailMessageOut
+from lifetracker.mailtracker.api import (
+    GmailConnectionOut,
+    MailAccountOut,
+    MailAttachmentOut,
+    MailLabelOut,
+    MailMessageOut,
+)
 from lifetracker.taxtracker.api import FinancialYearOut
 
 
@@ -63,6 +69,13 @@ MODELS: Mapping[str, Exposed | Excluded] = {
     "mailtracker.MailLabel": Exposed(MailLabelOut),
     "mailtracker.MailMessage": Exposed(MailMessageOut),
     "mailtracker.MailAttachment": Exposed(MailAttachmentOut),
+    "mailtracker.GmailConnection": Exposed(
+        GmailConnectionOut,
+        {
+            "encrypted_client_secret": "A credential, even encrypted.",
+            "encrypted_refresh_token": "A credential, even encrypted.",
+        },
+    ),
 }
 
 # Fields that must never be in a schema, whatever their model's entry says.
@@ -71,4 +84,5 @@ SENSITIVE_FIELDS: Mapping[str, frozenset[str]] = {
     "sessions.Session": frozenset({"session_key", "session_data"}),
     "django_google_sso.GoogleSSOUser": frozenset({"google_id"}),
     "core.APIToken": frozenset({"jti"}),
+    "mailtracker.GmailConnection": frozenset({"encrypted_client_secret", "encrypted_refresh_token"}),
 }

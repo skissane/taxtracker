@@ -115,6 +115,13 @@ LIFETRACKER_JWT_PRIVATE_KEY_FILE = (
 )
 LIFETRACKER_JWT_JWKS_FILE = _env_path("LIFETRACKER_JWT_JWKS_FILE") or LIFETRACKER_CONFIG_DIR / "jwt_jwks.json"
 
+# The key that encrypts secrets stored in the database, such as a mail
+# account's OAuth refresh token (see lifetracker/core/encryption.py), created
+# on first use.
+LIFETRACKER_ENCRYPTION_KEY_FILE = (
+    _env_path("LIFETRACKER_ENCRYPTION_KEY_FILE") or LIFETRACKER_CONFIG_DIR / "encryption_key"
+)
+
 
 def _env_bool(name: str, default: bool) -> bool:
     value = os.environ.get(name)

@@ -2,13 +2,15 @@
 
 These models hold only provider-neutral fields, so another provider (Microsoft
 Graph, JMAP or plain IMAP) can be added without migrating them. Each
-provider's connection details are to live in a model of its own, one-to-one
-with ``MailAccount``.
+provider's connection details live in a model of its own, one-to-one with
+``MailAccount``, such as ``GmailConnection``.
 """
 
 from typing import override
 
 from django.db import models
+
+from lifetracker.core import encryption
 
 
 class MailAccount(models.Model):
@@ -111,3 +113,68 @@ class MailAttachment(models.Model):
     @override
     def __str__(self) -> str:
         return self.filename or "(no filename)"
+
+
+class GmailConnection(models.Model):
+    """A Gmail account's OAuth client and the refresh token its owner granted.
+
+    The client secret and refresh token are stored encrypted (see
+    ``core.encryption``), and only ever read through ``client_secret()`` and
+    ``refresh_token()``.
+    """
+
+    account = models.OneToOneField(MailAccount, on_delete=models.CASCADE, related_name="gmail_connection")
+    client_id = models.CharField(
+        "OAuth client ID", max_length=255, blank=True, help_text="Of a Web application OAuth client."
+    )
+    project_id = models.CharField("Google Cloud project ID", max_length=255, blank=True)
+    encrypted_client_secret = models.TextField(blank=True, editable=False)
+    encrypted_refresh_token = models.TextField(blank=True, editable=False)
+    connected_at = models.DateTimeField(null=True, blank=True, help_text="When the owner last granted access.")
+    needs_reconnect = models.BooleanField(
+        default=False, help_text="Google refused the refresh token, which was revoked or has expired."
+    )
+
+    class Meta:
+        verbose_name = "Gmail Connection"
+        verbose_name_plural = "Gmail Connections"
+
+    @override
+    def __str__(self) -> str:
+        return f"Gmail connection for {self.account}"
+
+    def client_secret(self) -> str:
+        """The client secret, or "" if none is set.
+
+        Raises ``DecryptionError`` if it was stored with another key.
+        """
+        return encryption.decrypt(self.encrypted_client_secret) if self.encrypted_client_secret else ""
+
+    def set_client_secret(self, value: str) -> None:
+        self.encrypted_client_secret = encryption.encrypt(value) if value else ""
+
+    def refresh_token(self) -> str:
+        """The refresh token, or "" if there's none.
+
+        Raises ``DecryptionError`` if it was stored with another key.
+        """
+        return encryption.decrypt(self.encrypted_refresh_token) if self.encrypted_refresh_token else ""
+
+    def set_refresh_token(self, value: str) -> None:
+        self.encrypted_refresh_token = encryption.encrypt(value) if value else ""
+
+    def status(self) -> str:
+        """Whether a sync can use the connection, and if not what to do, as the admin shows it."""
+        try:
+            self.client_secret()
+        except encryption.DecryptionError:
+            return "Client secret stored with a different encryption key: enter it again, then reconnect"
+        if not self.encrypted_refresh_token:
+            return "Not connected"
+        if self.needs_reconnect:
+            return "Needs reconnecting"
+        try:
+            self.refresh_token()
+        except encryption.DecryptionError:
+            return "Needs reconnecting (stored with a different encryption key)"
+        return "Connected"

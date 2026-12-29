@@ -64,6 +64,8 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from jwt.algorithms import OKPAlgorithm
 
+from lifetracker.core.key_files import create_private_file
+
 logger = logging.getLogger(__name__)
 
 JWT_COOKIE_NAME = "lifetracker_jwt"
@@ -102,21 +104,9 @@ def _create_private_key_file(path: Path) -> bytes:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # mkstemp creates the file with mode 0600. Linking it into place fails if
-    # the path exists, so gunicorn's workers starting at once can't overwrite
-    # each other's keys.
-    fd, temp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(pem)
-        try:
-            os.link(temp_name, path)
-        except FileExistsError:
-            return path.read_bytes()
-    finally:
-        os.unlink(temp_name)
-    logger.info("Created JWT signing key %s", path)
+    pem, created = create_private_file(path, pem)
+    if created:
+        logger.info("Created JWT signing key %s", path)
     return pem
 
 
