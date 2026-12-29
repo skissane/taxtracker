@@ -59,7 +59,8 @@ class MailMessageAdminTests(TestCase):
 
     def test_open_in_gmail(self) -> None:
         url = reverse("admin:mailtracker_mailmessage_change", args=[self.with_attachment.pk])
-        link = '<a href="https://mail.google.com/mail/u/me@example.com/#all/m1" target="_blank" rel="noopener">'
+        href = "https://mail.google.com/mail/?authuser=me%40example.com#all/m1"
+        link = f'<a href="{href}" target="_blank" rel="noopener">'
         self.assertContains(self.client.get(url), link + "Open in Gmail</a>", html=True)
 
     def test_read_only(self) -> None:

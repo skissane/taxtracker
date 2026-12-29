@@ -85,9 +85,12 @@ def message_url(email: str, message_id: str) -> str:
 
     Gmail's web UI still accepts the API's hex message id, its old URL id,
     though that isn't documented.
+    ``/u/<email>/`` gives a 404, and ``/u/<n>/`` depends on the order the
+    browser signed in to its accounts.
+    So ``?authuser=`` picks the account, and Gmail redirects to its ``/u/<n>/``.
     """
-    mailbox = urllib.parse.quote(email, safe="@")
-    return f"https://mail.google.com/mail/u/{mailbox}/#all/{urllib.parse.quote(message_id, safe='')}"
+    query = urllib.parse.urlencode({"authuser": email})
+    return f"https://mail.google.com/mail/?{query}#all/{urllib.parse.quote(message_id, safe='')}"
 
 
 def parse_client_secret_file(content: bytes) -> ClientSecretFile:
