@@ -19,6 +19,7 @@ A Gmail connection's encrypted client secret and refresh token are in `SENSITIVE
 `ninja` is in `INSTALLED_APPS` only for its static Swagger UI, at `/api/v1/docs`.
 The schema is at `/api/v1/openapi.json`.
 Both are for logged-in superusers only (`docs_decorator`).
+`base_site.html` links the Swagger UI from the admin top bar for superusers, as "API Docs".
 Each list endpoint returns `api/pagination.py`'s `Page` in a stable order.
 That's `count` and `items`, Ninja's own pagination shape.
 It takes `PageParams`' `limit` (1–1000, default 100) and `offset`.

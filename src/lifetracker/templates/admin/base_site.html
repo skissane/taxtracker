@@ -38,6 +38,7 @@
     <a href="{% url 'admin:uptime_report' %}">Uptime</a> /
     <a href="{% url 'admin:client_ips' %}">Client IPs</a> /
     <a href="{% url 'admin:app_icon_page' %}">App Icon</a> /
+    <a href="{% url 'api:openapi-view' %}">API Docs</a> /
     {% if fly_machine_url %}
       <a href="{{ fly_machine_url }}"
          target="_blank"

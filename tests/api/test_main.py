@@ -27,3 +27,11 @@ class APIDocsTests(TestCase):
         schema = self.client.get(reverse("api:openapi-json")).json()
         self.assertIn("/api/v1/client-ips", schema["paths"])
         self.assertEqual(schema["components"]["securitySchemes"]["APITokenAuth"]["scheme"], "bearer")
+
+    def test_top_bar_links_docs_for_superusers(self) -> None:
+        link = f'<a href="{reverse("api:openapi-view")}">API Docs</a>'
+        index = reverse("admin:index")
+        self.client.force_login(User.objects.create_user("staff", is_staff=True))
+        self.assertNotContains(self.client.get(index), link, html=True)
+        self.client.force_login(User.objects.create_superuser("admin", "admin@example.com", "password"))
+        self.assertContains(self.client.get(index), link, html=True)
