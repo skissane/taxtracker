@@ -670,9 +670,18 @@ The [REST API](#rest-api) serves the same rows, a page at a time.
 ## REST API
 
 The app has a read-only REST API at `/api/v1/` ([#46](https://github.com/skissane/taxtracker/issues/46)), built with [Django Ninja](https://django-ninja.dev/).
-For now it has the client IP record and the financial years, and more models are to follow.
+Existing read tokens give access across the API, including personal tax records and task notes.
 The client IP record is `GET /api/v1/client-ips`, with `logged_in`, `seen_since`, `limit` and `offset`.
 The financial years are `GET /api/v1/taxtracker/financial-years` and `.../financial-years/<year>`.
+Under `taxtracker/`, filter `items`, `received-documents`, `attachments` and `financial-year-status-history` by ending year, e.g. `items?year=2025`.
+Under `tasktracker/`, list `task-types`, `tasks` and `attachments`.
+For example, `/api/v1/tasktracker/tasks?status=pending` lists outstanding tasks.
+At the API root, use `file-types`, `mime-types` and `file-extensions` to interpret attachment metadata.
+Use `cloud-backup-status` to check the last backup time and size.
+Append `/{id}` to any of these eleven collections to fetch one record.
+The [REST API guide](docs/development/rest-api.md) lists their filters.
+Under `mailtracker/`, you can read accounts, labels, mailing lists, messages, attachments, sync runs and Gmail connections.
+Attachments expose metadata only, and the API omits credentials and private backup keys.
 Each list endpoint returns `{"count": ..., "items": [...]}` in a stable order.
 It returns a page at a time, with `limit` (at most 1000) and `offset`.
 Logged in as a superuser, you can browse it, with its OpenAPI schema, at `/api/v1/docs`.

@@ -12,6 +12,7 @@ from ninja import NinjaAPI
 from lifetracker.core.api import router as core_router
 from lifetracker.core.api_tokens import API_AUTH
 from lifetracker.mailtracker.api import router as mailtracker_router
+from lifetracker.tasktracker.api import router as tasktracker_router
 from lifetracker.taxtracker.api import router as taxtracker_router
 
 api = NinjaAPI(
@@ -27,4 +28,5 @@ api = NinjaAPI(
 # Core is the shared infrastructure, not a module, so its paths have no prefix.
 api.add_router("/", core_router)
 api.add_router("/taxtracker/", taxtracker_router)
+api.add_router("/tasktracker/", tasktracker_router)
 api.add_router("/mailtracker/", mailtracker_router)

@@ -17,6 +17,7 @@ from collections.abc import Mapping
 
 from ninja import Schema
 
+from lifetracker.core.api import CloudBackupStatusOut, FileExtensionOut, FileTypeOut, MimeTypeOut
 from lifetracker.mailtracker.api import (
     GmailConnectionOut,
     MailAccountOut,
@@ -26,7 +27,14 @@ from lifetracker.mailtracker.api import (
     MailMessageOut,
     MailSyncRunOut,
 )
-from lifetracker.taxtracker.api import FinancialYearOut
+from lifetracker.tasktracker.api import TaskAttachmentOut, TaskOut, TaskTypeOut
+from lifetracker.taxtracker.api import (
+    AttachmentOut,
+    FinancialYearOut,
+    FinancialYearStatusHistoryOut,
+    ItemOut,
+    ReceivedDocumentOut,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -41,7 +49,7 @@ class Excluded:
     reason: str
 
 
-_NOT_YET = "Not exposed yet; the API is starting with a narrow slice (issue #46)."
+_FILE = "Internal storage reference. Attachments expose metadata only."
 _DJANGO_INTERNAL = "Django's own bookkeeping, not the app's data."
 
 MODELS: Mapping[str, Exposed | Excluded] = {
@@ -52,21 +60,23 @@ MODELS: Mapping[str, Exposed | Excluded] = {
     "contenttypes.ContentType": Excluded(_DJANGO_INTERNAL),
     "sessions.Session": Excluded("Session data is a credential."),
     "django_google_sso.GoogleSSOUser": Excluded("Accounts are managed in the admin only."),
-    "core.FileType": Excluded(_NOT_YET),
-    "core.MimeType": Excluded(_NOT_YET),
-    "core.FileExtension": Excluded(_NOT_YET),
+    "core.FileType": Exposed(FileTypeOut),
+    "core.MimeType": Exposed(MimeTypeOut),
+    "core.FileExtension": Exposed(FileExtensionOut),
     "core.DBStoredFile": Excluded("File content is to be served through its attachment's endpoint, not raw."),
-    "core.CloudBackupStatus": Excluded(_NOT_YET),
+    "core.CloudBackupStatus": Exposed(
+        CloudBackupStatusOut, {"last_backup_object_key": "Identifies the private backup location."}
+    ),
     "core.AppIcon": Excluded("Served publicly at /app-icon.png already."),
     "core.APIToken": Excluded("Tokens are managed with the api_token command and the admin only."),
     "taxtracker.FinancialYear": Exposed(FinancialYearOut),
-    "taxtracker.FinancialYearStatusHistory": Excluded(_NOT_YET),
-    "taxtracker.Item": Excluded(_NOT_YET),
-    "taxtracker.ReceivedDocument": Excluded(_NOT_YET),
-    "taxtracker.Attachment": Excluded(_NOT_YET),
-    "tasktracker.TaskType": Excluded(_NOT_YET),
-    "tasktracker.Task": Excluded(_NOT_YET),
-    "tasktracker.TaskAttachment": Excluded(_NOT_YET),
+    "taxtracker.FinancialYearStatusHistory": Exposed(FinancialYearStatusHistoryOut),
+    "taxtracker.Item": Exposed(ItemOut),
+    "taxtracker.ReceivedDocument": Exposed(ReceivedDocumentOut),
+    "taxtracker.Attachment": Exposed(AttachmentOut, {"file": _FILE}),
+    "tasktracker.TaskType": Exposed(TaskTypeOut),
+    "tasktracker.Task": Exposed(TaskOut),
+    "tasktracker.TaskAttachment": Exposed(TaskAttachmentOut, {"file": _FILE}),
     "mailtracker.MailAccount": Exposed(
         MailAccountOut, {"sync_cursor": "The sync's own bookkeeping, meaningful only to the provider."}
     ),
@@ -92,5 +102,6 @@ SENSITIVE_FIELDS: Mapping[str, frozenset[str]] = {
     "sessions.Session": frozenset({"session_key", "session_data"}),
     "django_google_sso.GoogleSSOUser": frozenset({"google_id"}),
     "core.APIToken": frozenset({"jti"}),
+    "core.CloudBackupStatus": frozenset({"last_backup_object_key"}),
     "mailtracker.GmailConnection": frozenset({"encrypted_client_secret", "encrypted_refresh_token"}),
 }

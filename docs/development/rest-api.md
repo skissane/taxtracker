@@ -25,6 +25,40 @@ That's `count` and `items`, Ninja's own pagination shape.
 It takes `PageParams`' `limit` (1–1000, default 100) and `offset`.
 Write endpoints are to be purpose-built and explicit, not generic CRUD.
 
+## Reading tax, task and core records
+
+Existing read tokens can read all these resources, including tax records and task notes.
+Use GET on each collection below or append `/{id}` for one row by primary key.
+The existing `taxtracker/financial-years/{year}` route uses the ending year instead.
+Combine filters to narrow the results.
+The count includes all matches before paging.
+
+| Collection under `/api/v1/` | Optional filters | Order before the primary key |
+| --- | --- | --- |
+| `taxtracker/items` | `year`, `parent_id`, `status` | Ending year, order, title |
+| `taxtracker/received-documents` | `year` | Newest date first, title |
+| `taxtracker/attachments` | `year`, `item_id`, `received_document_id`, `file_type_id` | Title |
+| `taxtracker/financial-year-status-history` | `year` | Latest transition first, highest ID first on ties |
+| `tasktracker/task-types` | — | Name |
+| `tasktracker/tasks` | `task_type_id`, `parent_id`, `status` | Order, title |
+| `tasktracker/attachments` | `task_id`, `file_type_id` | Title |
+| `file-types` | — | Short name |
+| `mime-types` | `file_type_id`, `is_primary` | File type ID, MIME type |
+| `file-extensions` | `file_type_id`, `is_primary` | File type ID, extension |
+| `cloud-backup-status` | — | — |
+
+The `year` filter takes an ending year such as 2025, while `year_id` and `financial_year_id` in responses are primary keys.
+A tax attachment takes its year from whichever parent it has, an item or a received document.
+Tax and task attachments omit file content and internal storage references.
+Items and tasks form flat lists with a null `parent_id` at each root.
+Task links expose the stored `content_type_id` and `object_id` even if the target has gone away.
+Content type IDs are local to the database.
+Backup status returns at most one row and never creates it.
+The last successful backup time and size in bytes can both be null.
+The private storage key is in `SENSITIVE_FIELDS`.
+
+## Authentication
+
 Every endpoint takes `api_tokens.API_AUTH`, as the API serves what the admin shows superusers.
 That accepts an `Authorization: Bearer` API token (`APITokenAuth`).
 It also accepts a logged-in superuser's session (Ninja's `SessionAuthSuperUser`, which checks CSRF on unsafe methods).
@@ -51,6 +85,8 @@ Instead its changelist links `create/` (URL name `admin:core_apitoken_create`, `
 That's a form (`APITokenCreateForm`: name, scope, days) that creates a token for the logged-in superuser.
 It shows the token once, in the response to that POST rather than after a redirect, so it's never stored.
 `admin_view`'s `never_cache` keeps caches from keeping it.
+
+## Registry
 
 `api/registry.py`'s `MODELS` gives every concrete model a decision, Django's and installed packages' included.
 A model is either `Exposed` or `Excluded`.
