@@ -9,9 +9,9 @@ from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 from ninja.errors import HttpError
 
-from lifetracker.api.pagination import Page, PageParams
+from lifetracker.api.pagination import ID, Page, PageParams, paginate
 from lifetracker.core import client_ips, sqlite_helpers
-from lifetracker.core.models import CloudBackupStatus, FileExtension, FileType, MimeType
+from lifetracker.core.models import CLOUD_BACKUP_STATUS_PK, CloudBackupStatus, FileExtension, FileType, MimeType
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +94,7 @@ def _file_type_out(row: FileType) -> FileTypeOut:
 @router.get("/file-types", response=Page[FileTypeOut])
 def list_file_types(request: HttpRequest, page: Query[PageParams]) -> Page[FileTypeOut]:
     queryset = FileType.objects.order_by("short_name", "pk")
-    items = [_file_type_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[FileTypeOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _file_type_out)
 
 
 @router.get("/file-types/{id}", response=FileTypeOut)
@@ -121,15 +120,14 @@ def _mime_type_out(row: MimeType) -> MimeTypeOut:
 
 @router.get("/mime-types", response=Page[MimeTypeOut])
 def list_mime_types(
-    request: HttpRequest, page: Query[PageParams], file_type_id: int | None = None, is_primary: bool | None = None
+    request: HttpRequest, page: Query[PageParams], file_type_id: ID | None = None, is_primary: bool | None = None
 ) -> Page[MimeTypeOut]:
     queryset = MimeType.objects.order_by("file_type_id", "mime_type", "pk")
     if file_type_id is not None:
         queryset = queryset.filter(file_type_id=file_type_id)
     if is_primary is not None:
         queryset = queryset.filter(is_primary=is_primary)
-    items = [_mime_type_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[MimeTypeOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _mime_type_out)
 
 
 @router.get("/mime-types/{id}", response=MimeTypeOut)
@@ -155,15 +153,14 @@ def _file_extension_out(row: FileExtension) -> FileExtensionOut:
 
 @router.get("/file-extensions", response=Page[FileExtensionOut])
 def list_file_extensions(
-    request: HttpRequest, page: Query[PageParams], file_type_id: int | None = None, is_primary: bool | None = None
+    request: HttpRequest, page: Query[PageParams], file_type_id: ID | None = None, is_primary: bool | None = None
 ) -> Page[FileExtensionOut]:
     queryset = FileExtension.objects.order_by("file_type_id", "extension", "pk")
     if file_type_id is not None:
         queryset = queryset.filter(file_type_id=file_type_id)
     if is_primary is not None:
         queryset = queryset.filter(is_primary=is_primary)
-    items = [_file_extension_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[FileExtensionOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _file_extension_out)
 
 
 @router.get("/file-extensions/{id}", response=FileExtensionOut)
@@ -172,26 +169,16 @@ def get_file_extension(request: HttpRequest, id: int) -> FileExtensionOut:
 
 
 class CloudBackupStatusOut(Schema):
-    id: int
+    """The last successful cloud backup: both null if there's been none."""
+
     last_backup_at: datetime.datetime | None
     last_backup_size: int | None
 
 
-def _cloud_backup_status_out(row: CloudBackupStatus) -> CloudBackupStatusOut:
-    return CloudBackupStatusOut(
-        id=row.pk,
-        last_backup_at=row.last_backup_at,
-        last_backup_size=row.last_backup_size,
-    )
-
-
-@router.get("/cloud-backup-status", response=Page[CloudBackupStatusOut])
-def list_cloud_backup_status(request: HttpRequest, page: Query[PageParams]) -> Page[CloudBackupStatusOut]:
-    queryset = CloudBackupStatus.objects.order_by("pk")
-    items = [_cloud_backup_status_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[CloudBackupStatusOut](count=queryset.count(), items=items)
-
-
-@router.get("/cloud-backup-status/{id}", response=CloudBackupStatusOut)
-def get_cloud_backup_status(request: HttpRequest, id: int) -> CloudBackupStatusOut:
-    return _cloud_backup_status_out(get_object_or_404(CloudBackupStatus, pk=id))
+@router.get("/cloud-backup-status", response=CloudBackupStatusOut)
+def get_cloud_backup_status(request: HttpRequest) -> CloudBackupStatusOut:
+    """The status of cloud backups. There's only one, so this isn't a list."""
+    row = CloudBackupStatus.objects.filter(pk=CLOUD_BACKUP_STATUS_PK).first()
+    if row is None:
+        return CloudBackupStatusOut(last_backup_at=None, last_backup_size=None)
+    return CloudBackupStatusOut(last_backup_at=row.last_backup_at, last_backup_size=row.last_backup_size)

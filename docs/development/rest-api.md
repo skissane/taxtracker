@@ -23,6 +23,8 @@ Both are for logged-in superusers only (`docs_decorator`).
 Each list endpoint returns `api/pagination.py`'s `Page` in a stable order.
 That's `count` and `items`, Ninja's own pagination shape.
 It takes `PageParams`' `limit` (1–1000, default 100) and `offset`.
+`pagination.paginate()` builds that page from an ordered queryset.
+A filter on a foreign key takes `pagination.ID`, which keeps it in SQLite's integer range so a huge value is a 422, not a 500.
 Write endpoints are to be purpose-built and explicit, not generic CRUD.
 
 ## Reading tax, task and core records
@@ -45,7 +47,6 @@ The count includes all matches before paging.
 | `file-types` | — | Short name |
 | `mime-types` | `file_type_id`, `is_primary` | File type ID, MIME type |
 | `file-extensions` | `file_type_id`, `is_primary` | File type ID, extension |
-| `cloud-backup-status` | — | — |
 
 The `year` filter takes an ending year such as 2025, while `year_id` and `financial_year_id` in responses are primary keys.
 A tax attachment takes its year from whichever parent it has, an item or a received document.
@@ -53,8 +54,8 @@ Tax and task attachments omit file content and internal storage references.
 Items and tasks form flat lists with a null `parent_id` at each root.
 Task links expose the stored `content_type_id` and `object_id` even if the target has gone away.
 Content type IDs are local to the database.
-Backup status returns at most one row and never creates it.
-The last successful backup time and size in bytes can both be null.
+`GET /api/v1/cloud-backup-status` isn't a list, as there's only one status.
+It returns the last successful backup's time and size in bytes, both null if there's been none, and never creates the row.
 The private storage key is in `SENSITIVE_FIELDS`.
 
 ## Authentication

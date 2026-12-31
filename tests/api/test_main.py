@@ -52,7 +52,25 @@ RESOURCES = (
     "file-types",
     "mime-types",
     "file-extensions",
-    "cloud-backup-status",
+)
+# Resources with one row, not a list.
+SINGLE_RESOURCES = ("cloud-backup-status",)
+# The filters on a foreign key, which SQLite would fail to bind out of range.
+ID_FILTERS = (
+    ("taxtracker/items", "parent_id"),
+    ("taxtracker/attachments", "item_id"),
+    ("taxtracker/attachments", "received_document_id"),
+    ("taxtracker/attachments", "file_type_id"),
+    ("tasktracker/tasks", "task_type_id"),
+    ("tasktracker/tasks", "parent_id"),
+    ("tasktracker/attachments", "task_id"),
+    ("tasktracker/attachments", "file_type_id"),
+    ("mime-types", "file_type_id"),
+    ("file-extensions", "file_type_id"),
+    ("mailtracker/labels", "account_id"),
+    ("mailtracker/messages", "account_id"),
+    ("mailtracker/attachments", "message_id"),
+    ("mailtracker/sync-runs", "account_id"),
 )
 
 
@@ -65,16 +83,17 @@ class ResourceAccessTests(TestCase):
         self.client.force_login(admin)
         schema = self.client.get(reverse("api:openapi-json")).json()
         self.client.logout()
-        for path in RESOURCES:
+        for path in (*RESOURCES, *SINGLE_RESOURCES):
             url = f"/api/v1/{path}"
             with self.subTest(path):
-                for route in (url, url + "/{id}"):
+                routes = (url,) if path in SINGLE_RESOURCES else (url, url + "/{id}")
+                for route in routes:
                     self.assertEqual(set(schema["paths"][route]), {"get"})
                 self.assertEqual(self.client.get(url).status_code, 401)
                 self.assertEqual(self.client.get(url, headers={"Authorization": f"Bearer {token}"}).status_code, 200)
                 self.assertEqual(self.client.post(url).status_code, 405)
         self.client.force_login(User.objects.create_user("staff", is_staff=True))
-        for path in RESOURCES:
+        for path in (*RESOURCES, *SINGLE_RESOURCES):
             self.assertEqual(self.client.get(f"/api/v1/{path}").status_code, 401)
 
     def test_invalid_pages(self) -> None:
@@ -83,3 +102,11 @@ class ResourceAccessTests(TestCase):
             for query in ("limit=0", "limit=-1", "limit=1001", "offset=-1", f"offset={2**63}"):
                 with self.subTest(path=path, query=query):
                     self.assertEqual(self.client.get(f"/api/v1/{path}?{query}").status_code, 422)
+
+    def test_out_of_range_ids(self) -> None:
+        self.client.force_login(User.objects.create_superuser("admin"))
+        for path, name in ID_FILTERS:
+            url = f"/api/v1/{path}"
+            for value, status in ((2**63, 422), (-(2**63) - 1, 422), (2**63 - 1, 200), (-(2**63), 200)):
+                with self.subTest(path=path, name=name, value=value):
+                    self.assertEqual(self.client.get(url, {name: value}).status_code, status)

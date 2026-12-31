@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 
-from lifetracker.api.pagination import Page, PageParams
+from lifetracker.api.pagination import ID, Page, PageParams, paginate
 from lifetracker.taxtracker.models import Attachment, FinancialYear, FinancialYearStatusHistory, Item, ReceivedDocument
 
 router = Router(tags=["taxtracker"])
@@ -37,8 +37,7 @@ def _financial_year_out(fy: FinancialYear) -> FinancialYearOut:
 def list_financial_years(request: HttpRequest, page: Query[PageParams]) -> Page[FinancialYearOut]:
     """Every financial year, earliest first."""
     queryset = FinancialYear.objects.order_by("year")
-    items = [_financial_year_out(fy) for fy in queryset[page.offset : page.offset + page.limit]]
-    return Page[FinancialYearOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _financial_year_out)
 
 
 @router.get("/financial-years/{year}", response=FinancialYearOut)
@@ -74,7 +73,7 @@ def list_items(
     request: HttpRequest,
     page: Query[PageParams],
     year: int | None = None,
-    parent_id: int | None = None,
+    parent_id: ID | None = None,
     status: str | None = None,
 ) -> Page[ItemOut]:
     queryset = Item.objects.order_by("year__year", "order", "title", "pk")
@@ -84,8 +83,7 @@ def list_items(
         queryset = queryset.filter(parent_id=parent_id)
     if status is not None:
         queryset = queryset.filter(status=status)
-    items = [_item_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[ItemOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _item_out)
 
 
 @router.get("/items/{id}", response=ItemOut)
@@ -118,8 +116,7 @@ def list_received_documents(
     queryset = ReceivedDocument.objects.order_by("-date", "title", "pk")
     if year is not None:
         queryset = queryset.filter(year__year=year)
-    items = [_received_document_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[ReceivedDocumentOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _received_document_out)
 
 
 @router.get("/received-documents/{id}", response=ReceivedDocumentOut)
@@ -154,9 +151,9 @@ def list_attachments(
     request: HttpRequest,
     page: Query[PageParams],
     year: int | None = None,
-    item_id: int | None = None,
-    received_document_id: int | None = None,
-    file_type_id: int | None = None,
+    item_id: ID | None = None,
+    received_document_id: ID | None = None,
+    file_type_id: ID | None = None,
 ) -> Page[AttachmentOut]:
     queryset = Attachment.objects.order_by("title", "pk")
     if year is not None:
@@ -167,8 +164,7 @@ def list_attachments(
         queryset = queryset.filter(received_document_id=received_document_id)
     if file_type_id is not None:
         queryset = queryset.filter(file_type_id=file_type_id)
-    items = [_attachment_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[AttachmentOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _attachment_out)
 
 
 @router.get("/attachments/{id}", response=AttachmentOut)
@@ -201,8 +197,7 @@ def list_financial_year_status_history(
     queryset = FinancialYearStatusHistory.objects.order_by("-transitioned_at", "-pk")
     if year is not None:
         queryset = queryset.filter(financial_year__year=year)
-    items = [_financial_year_status_history_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[FinancialYearStatusHistoryOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _financial_year_status_history_out)
 
 
 @router.get("/financial-year-status-history/{id}", response=FinancialYearStatusHistoryOut)

@@ -6,7 +6,7 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 
-from lifetracker.api.pagination import Page, PageParams
+from lifetracker.api.pagination import ID, Page, PageParams, paginate
 from lifetracker.tasktracker.models import Task, TaskAttachment, TaskType
 
 router = Router(tags=["tasktracker"])
@@ -29,8 +29,7 @@ def _task_type_out(row: TaskType) -> TaskTypeOut:
 @router.get("/task-types", response=Page[TaskTypeOut])
 def list_task_types(request: HttpRequest, page: Query[PageParams]) -> Page[TaskTypeOut]:
     queryset = TaskType.objects.order_by("name", "pk")
-    items = [_task_type_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[TaskTypeOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _task_type_out)
 
 
 @router.get("/task-types/{id}", response=TaskTypeOut)
@@ -69,8 +68,8 @@ def _task_out(row: Task) -> TaskOut:
 def list_tasks(
     request: HttpRequest,
     page: Query[PageParams],
-    task_type_id: int | None = None,
-    parent_id: int | None = None,
+    task_type_id: ID | None = None,
+    parent_id: ID | None = None,
     status: str | None = None,
 ) -> Page[TaskOut]:
     queryset = Task.objects.order_by("order", "title", "pk")
@@ -80,8 +79,7 @@ def list_tasks(
         queryset = queryset.filter(parent_id=parent_id)
     if status is not None:
         queryset = queryset.filter(status=status)
-    items = [_task_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[TaskOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _task_out)
 
 
 @router.get("/tasks/{id}", response=TaskOut)
@@ -111,15 +109,14 @@ def _task_attachment_out(row: TaskAttachment) -> TaskAttachmentOut:
 
 @router.get("/attachments", response=Page[TaskAttachmentOut])
 def list_task_attachments(
-    request: HttpRequest, page: Query[PageParams], task_id: int | None = None, file_type_id: int | None = None
+    request: HttpRequest, page: Query[PageParams], task_id: ID | None = None, file_type_id: ID | None = None
 ) -> Page[TaskAttachmentOut]:
     queryset = TaskAttachment.objects.order_by("title", "pk")
     if task_id is not None:
         queryset = queryset.filter(task_id=task_id)
     if file_type_id is not None:
         queryset = queryset.filter(file_type_id=file_type_id)
-    items = [_task_attachment_out(row) for row in queryset[page.offset : page.offset + page.limit]]
-    return Page[TaskAttachmentOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _task_attachment_out)
 
 
 @router.get("/attachments/{id}", response=TaskAttachmentOut)

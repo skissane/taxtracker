@@ -677,8 +677,8 @@ Under `taxtracker/`, filter `items`, `received-documents`, `attachments` and `fi
 Under `tasktracker/`, list `task-types`, `tasks` and `attachments`.
 For example, `/api/v1/tasktracker/tasks?status=pending` lists outstanding tasks.
 At the API root, use `file-types`, `mime-types` and `file-extensions` to interpret attachment metadata.
-Use `cloud-backup-status` to check the last backup time and size.
-Append `/{id}` to any of these eleven collections to fetch one record.
+`cloud-backup-status` is one object, with the last backup's time and size.
+Append `/{id}` to any of the other ten to fetch one record.
 The [REST API guide](docs/development/rest-api.md) lists their filters.
 Under `mailtracker/`, you can read accounts, labels, mailing lists, messages, attachments, sync runs and Gmail connections.
 Attachments expose metadata only, and the API omits credentials and private backup keys.

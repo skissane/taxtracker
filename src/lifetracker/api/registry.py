@@ -65,7 +65,11 @@ MODELS: Mapping[str, Exposed | Excluded] = {
     "core.FileExtension": Exposed(FileExtensionOut),
     "core.DBStoredFile": Excluded("File content is to be served through its attachment's endpoint, not raw."),
     "core.CloudBackupStatus": Exposed(
-        CloudBackupStatusOut, {"last_backup_object_key": "Identifies the private backup location."}
+        CloudBackupStatusOut,
+        {
+            "id": "Always 1, as there's only one row; the endpoint isn't a list.",
+            "last_backup_object_key": "Identifies the private backup location.",
+        },
     ),
     "core.AppIcon": Excluded("Served publicly at /app-icon.png already."),
     "core.APIToken": Excluded("Tokens are managed with the api_token command and the admin only."),

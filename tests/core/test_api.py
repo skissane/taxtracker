@@ -166,14 +166,15 @@ class CoreResourceTests(ResourceTestCase):
             self.check_page(path, file_type_id=999999)
 
     def test_backup_status(self) -> None:
-        path = "cloud-backup-status"
-        self.check_page(path)
-        self.assertEqual(self.client.get("/api/v1/cloud-backup-status/1").status_code, 404)
+        url = "/api/v1/cloud-backup-status"
+        self.assertEqual(self.client.get(url).json(), {"last_backup_at": None, "last_backup_size": None})
         self.assertFalse(CloudBackupStatus.objects.exists())
-        backup = CloudBackupStatus.objects.create(pk=1)
-        self.check_page(path, dict(id=1, last_backup_at=None, last_backup_size=None))
-        backup.last_backup_at = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
-        backup.last_backup_size = 123
-        backup.last_backup_object_key = "private"
-        backup.save()
-        self.check_page(path, dict(id=1, last_backup_at="2025-01-01T00:00:00Z", last_backup_size=123))
+        CloudBackupStatus.objects.create(
+            pk=1,
+            last_backup_at=datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC),
+            last_backup_size=123,
+            last_backup_object_key="private",
+        )
+        self.assertEqual(
+            self.client.get(url).json(), {"last_backup_at": "2025-01-01T00:00:00Z", "last_backup_size": 123}
+        )
