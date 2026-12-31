@@ -23,6 +23,7 @@ It contains four apps, and two packages that aren't apps:
   This was the original module.
   More modules, such as banking, portfolio or insurance, may be added as siblings of `taxtracker` under `lifetracker` in future.
 - `src/lifetracker/tasktracker/` (label `tasktracker`) is the task-tracking module.
+  Its REST API endpoints live in `tasktracker/api.py`.
   It has `TaskType`, `Task` and `TaskAttachment`, with plain admin views and no custom templates.
 - `src/lifetracker/mailtracker/` (label `mailtracker`) is the mail-tracking module (issue #448).
   It keeps the metadata of mail messages, but not their bodies, in `MailAccount`, `MailLabel`, `MailingList`, `MailMessage` and `MailAttachment`.

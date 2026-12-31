@@ -6,7 +6,7 @@ from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja import Query, Router, Schema
 
-from lifetracker.api.pagination import Page, PageParams
+from lifetracker.api.pagination import ID, Page, PageParams, paginate
 from lifetracker.mailtracker.models import (
     GmailConnection,
     MailAccount,
@@ -139,6 +139,16 @@ def _account_out(account: MailAccount) -> MailAccountOut:
     )
 
 
+def _label_out(label: MailLabel) -> MailLabelOut:
+    return MailLabelOut(
+        id=label.pk, account_id=label.account_id, label_id=label.label_id, name=label.name, type=label.type
+    )
+
+
+def _mailing_list_out(mailing_list: MailingList) -> MailingListOut:
+    return MailingListOut(id=mailing_list.pk, list_id=mailing_list.list_id, name=mailing_list.name)
+
+
 def _message_out(message: MailMessage) -> MailMessageOut:
     return MailMessageOut(
         id=message.pk,
@@ -167,12 +177,21 @@ def _message_out(message: MailMessage) -> MailMessageOut:
     )
 
 
+def _attachment_out(attachment: MailAttachment) -> MailAttachmentOut:
+    return MailAttachmentOut(
+        id=attachment.pk,
+        message_id=attachment.message_id,
+        filename=attachment.filename,
+        mime_type=attachment.mime_type,
+        size=attachment.size,
+    )
+
+
 @router.get("/accounts", response=Page[MailAccountOut])
 def list_mail_accounts(request: HttpRequest, page: Query[PageParams]) -> Page[MailAccountOut]:
     """Every mail account, by email address."""
     queryset = MailAccount.objects.order_by("email", "pk")
-    items = [_account_out(account) for account in queryset[page.offset : page.offset + page.limit]]
-    return Page[MailAccountOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _account_out)
 
 
 @router.get("/accounts/{account_id}", response=MailAccountOut)
@@ -182,43 +201,30 @@ def get_mail_account(request: HttpRequest, account_id: int) -> MailAccountOut:
 
 
 @router.get("/labels", response=Page[MailLabelOut])
-def list_mail_labels(
-    request: HttpRequest, page: Query[PageParams], account_id: int | None = None
-) -> Page[MailLabelOut]:
+def list_mail_labels(request: HttpRequest, page: Query[PageParams], account_id: ID | None = None) -> Page[MailLabelOut]:
     """Every label, by account then name: only ``account_id``'s if given."""
     queryset = MailLabel.objects.order_by("account_id", "name", "pk")
     if account_id is not None:
         queryset = queryset.filter(account_id=account_id)
-    items = [
-        MailLabelOut(
-            id=label.pk, account_id=label.account_id, label_id=label.label_id, name=label.name, type=label.type
-        )
-        for label in queryset[page.offset : page.offset + page.limit]
-    ]
-    return Page[MailLabelOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _label_out)
 
 
 @router.get("/mailing-lists", response=Page[MailingListOut])
 def list_mailing_lists(request: HttpRequest, page: Query[PageParams]) -> Page[MailingListOut]:
     """Every mailing list, by name then list id."""
     queryset = MailingList.objects.order_by("name", "list_id", "pk")
-    items = [
-        MailingListOut(id=mailing_list.pk, list_id=mailing_list.list_id, name=mailing_list.name)
-        for mailing_list in queryset[page.offset : page.offset + page.limit]
-    ]
-    return Page[MailingListOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _mailing_list_out)
 
 
 @router.get("/messages", response=Page[MailMessageOut])
 def list_mail_messages(
-    request: HttpRequest, page: Query[PageParams], account_id: int | None = None
+    request: HttpRequest, page: Query[PageParams], account_id: ID | None = None
 ) -> Page[MailMessageOut]:
     """Every message, most recently received first: only ``account_id``'s if given."""
     queryset = MailMessage.objects.order_by("-received_at", "-pk")
     if account_id is not None:
         queryset = queryset.filter(account_id=account_id)
-    window = queryset.prefetch_related("labels")[page.offset : page.offset + page.limit]
-    return Page[MailMessageOut](count=queryset.count(), items=[_message_out(message) for message in window])
+    return paginate(queryset.prefetch_related("labels"), page, _message_out)
 
 
 @router.get("/messages/{message_id}", response=MailMessageOut)
@@ -229,23 +235,13 @@ def get_mail_message(request: HttpRequest, message_id: int) -> MailMessageOut:
 
 @router.get("/attachments", response=Page[MailAttachmentOut])
 def list_mail_attachments(
-    request: HttpRequest, page: Query[PageParams], message_id: int | None = None
+    request: HttpRequest, page: Query[PageParams], message_id: ID | None = None
 ) -> Page[MailAttachmentOut]:
     """Every attachment, by message then filename: only ``message_id``'s if given."""
     queryset = MailAttachment.objects.order_by("message_id", "filename", "pk")
     if message_id is not None:
         queryset = queryset.filter(message_id=message_id)
-    items = [
-        MailAttachmentOut(
-            id=attachment.pk,
-            message_id=attachment.message_id,
-            filename=attachment.filename,
-            mime_type=attachment.mime_type,
-            size=attachment.size,
-        )
-        for attachment in queryset[page.offset : page.offset + page.limit]
-    ]
-    return Page[MailAttachmentOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _attachment_out)
 
 
 def _sync_run_out(run: MailSyncRun) -> MailSyncRunOut:
@@ -271,14 +267,13 @@ def _sync_run_out(run: MailSyncRun) -> MailSyncRunOut:
 
 @router.get("/sync-runs", response=Page[MailSyncRunOut])
 def list_mail_sync_runs(
-    request: HttpRequest, page: Query[PageParams], account_id: int | None = None
+    request: HttpRequest, page: Query[PageParams], account_id: ID | None = None
 ) -> Page[MailSyncRunOut]:
     """Every sync run, most recent first: only ``account_id``'s if given."""
     queryset = MailSyncRun.objects.order_by("-started_at", "-pk")
     if account_id is not None:
         queryset = queryset.filter(account_id=account_id)
-    items = [_sync_run_out(run) for run in queryset[page.offset : page.offset + page.limit]]
-    return Page[MailSyncRunOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _sync_run_out)
 
 
 @router.get("/sync-runs/{run_id}", response=MailSyncRunOut)
@@ -302,8 +297,7 @@ def _gmail_connection_out(connection: GmailConnection) -> GmailConnectionOut:
 def list_gmail_connections(request: HttpRequest, page: Query[PageParams]) -> Page[GmailConnectionOut]:
     """Every Gmail connection, by account."""
     queryset = GmailConnection.objects.order_by("account_id", "pk")
-    items = [_gmail_connection_out(connection) for connection in queryset[page.offset : page.offset + page.limit]]
-    return Page[GmailConnectionOut](count=queryset.count(), items=items)
+    return paginate(queryset, page, _gmail_connection_out)
 
 
 @router.get("/gmail-connections/{connection_id}", response=GmailConnectionOut)

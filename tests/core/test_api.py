@@ -13,7 +13,8 @@ from django.utils import timezone
 
 from lifetracker.core import api_tokens, client_ips, ip_location
 from lifetracker.core.api import ClientIP
-from lifetracker.core.models import APIToken
+from lifetracker.core.models import APIToken, CloudBackupStatus, FileExtension, FileType, MimeType
+from tests.api.resources import ResourceTestCase
 from tests.core.client_ip_helpers import TempDirMixin
 from tests.core.test_client_ips import request
 
@@ -143,3 +144,37 @@ class ClientIPsAPITests(TempDirMixin, TestCase):
         self.addCleanup(connection.close)
         columns = [description[0] for description in connection.execute("SELECT * FROM client_ip").description]
         self.assertEqual(list(ClientIP.model_fields), columns)
+
+
+class CoreResourceTests(ResourceTestCase):
+    def test_lookup_tables(self) -> None:
+        FileType.objects.all().delete()
+        ft = FileType.objects.create(short_name="Test", full_name="Test file")
+        self.check_page("file-types", dict(id=ft.pk, short_name="Test", full_name="Test file"))
+        for model, path, field, prefix in (
+            (MimeType, "mime-types", "mime_type", "text/"),
+            (FileExtension, "file-extensions", "extension", ""),
+        ):
+            rows = []
+            for value, primary in (("b", True), ("a", False)):
+                fields = {field: prefix + value}
+                entry = model.objects.create(file_type=ft, is_primary=primary, **fields)
+                rows.append(dict(id=entry.pk, file_type_id=ft.pk, is_primary=primary, **fields))
+            self.check_page(path, *reversed(rows), file_type_id=ft.pk)
+            self.check_page(path, rows[0], is_primary=True)
+            self.check_page(path, rows[1], file_type_id=ft.pk, is_primary=False)
+            self.check_page(path, file_type_id=999999)
+
+    def test_backup_status(self) -> None:
+        url = "/api/v1/cloud-backup-status"
+        self.assertEqual(self.client.get(url).json(), {"last_backup_at": None, "last_backup_size": None})
+        self.assertFalse(CloudBackupStatus.objects.exists())
+        CloudBackupStatus.objects.create(
+            pk=1,
+            last_backup_at=datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC),
+            last_backup_size=123,
+            last_backup_object_key="private",
+        )
+        self.assertEqual(
+            self.client.get(url).json(), {"last_backup_at": "2025-01-01T00:00:00Z", "last_backup_size": 123}
+        )
